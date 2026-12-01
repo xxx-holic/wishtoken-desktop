@@ -20,6 +20,16 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+def packaged_dependency_metadata(source):
+    # electron-builder 26.15.3 fileTransformer.cleanupPackageJson, non-main path.
+    removed = {"dist", "gitHead", "build", "jspm", "ava", "xo", "nyc", "eslintConfig",
+               "contributors", "bundleDependencies", "tags", "scripts", "keywords", "bugs"}
+    dependencies = source.get("dependencies")
+    if isinstance(dependencies, dict) and not any(k.startswith("babel") for k in dependencies):
+        removed.add("babel")
+    return {key: value for key, value in source.items() if key not in removed and not key.startswith("_")}
+
+
 def asar_files(raw):
     size = struct.unpack_from("<I", raw, 4)[0]
     length = struct.unpack_from("<I", raw, 12)[0]
@@ -46,22 +56,38 @@ def audit_payload(payload):
     source_package = json.loads((DESKTOP / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((DESKTOP / "package-lock.json").read_text(encoding="utf-8"))
     dependencies = source_package.get("dependencies", {})
-    require(set(dependencies) == {"playwright-core"}, "Review new runtime dependencies before packaging")
+    require(set(dependencies) == {"playwright-core", "electron-updater", "semver"}, "Review new runtime dependencies before packaging")
     for name, version in dependencies.items():
         prefix = "node_modules/" + name
         installed = json.loads((DESKTOP / prefix / "package.json").read_text(encoding="utf-8"))
         require(installed["version"] == version == lock["packages"][prefix]["version"], "Runtime dependency version mismatch")
-        # Electron Builder removes package READMEs and TypeScript declarations.
-        # Every remaining runtime file must be present and match npm ci's locked source.
-        expected.update(p.relative_to(DESKTOP).as_posix() for p in (DESKTOP / prefix).rglob("*")
-                        if p.is_file() and p.name != "README.md" and not p.name.endswith(".d.ts"))
+    # Include the complete locked production dependency closure, not dev tools.
+    for prefix, metadata in lock["packages"].items():
+        if not prefix.startswith("node_modules/") or metadata.get("dev", False):
+            continue
+        folder = DESKTOP / prefix
+        installed = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+        require(installed["version"] == metadata["version"], "Transitive runtime dependency version mismatch")
+        for file in folder.rglob("*"):
+            if not file.is_file():
+                continue
+            rel = file.relative_to(folder)
+            if "node_modules" in rel.parts or file.name.endswith(".d.ts") or file.name.lower() in {"changelog.md", "changelog"}:
+                continue
+            if len(rel.parts) == 1 and file.name.lower() in {"readme", "readme.md", "readme.markdown"}:
+                continue
+            expected.add(file.relative_to(DESKTOP).as_posix())
     require(set(payload) == expected, "Application file allowlist mismatch")
     pkg = json.loads(payload["package.json"])
     require(pkg["name"] == "wishtoken-desktop" and pkg["version"] == VERSION, "Package identity mismatch")
     require(pkg.get("dependencies", {}) == dependencies, "Packaged runtime dependencies changed")
     for name, raw in payload.items():
         if name.startswith("node_modules/"):
-            require(raw == (DESKTOP / name).read_bytes(), "Runtime source mismatch: " + name)
+            source = (DESKTOP / name).read_bytes()
+            if name.endswith("/package.json"):
+                require(json.loads(raw) == packaged_dependency_metadata(json.loads(source)), "Runtime metadata mismatch: " + name)
+            else:
+                require(raw == source, "Runtime source mismatch: " + name)
         elif name != "package.json":
             require(raw.replace(b"\r\n", b"\n") == (DESKTOP / name).read_bytes().replace(b"\r\n", b"\n"), "Source mismatch: " + name)
         if not name.startswith("node_modules/") and not name.endswith(".png"):

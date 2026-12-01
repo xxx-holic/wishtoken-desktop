@@ -21,6 +21,12 @@ extraResources:
   - from: ../NOTICE.md
     to: NOTICE.md
 asar: true
+publish:
+  provider: github
+  owner: xxx-holic
+  repo: wishtoken-desktop
+  channel: latest
+  releaseType: draft
 artifactName: WishToken-Desktop-${version}-${os}-${arch}.${ext}
 win:
   icon: assets/icon.ico

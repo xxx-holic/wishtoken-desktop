@@ -17,7 +17,7 @@ class PayloadTests(unittest.TestCase):
         prior = guard.DESKTOP
         self.addCleanup(setattr, guard, "DESKTOP", prior)
         guard.DESKTOP = Path(self.temp.name)
-        package = {"name": "wishtoken-desktop", "version": guard.VERSION, "dependencies": {"playwright-core": "1.63.0"}}
+        package = {"name": "wishtoken-desktop", "version": guard.VERSION, "dependencies": {"playwright-core": "1.63.0", "electron-updater": "6.8.11", "semver": "7.7.3"}}
         self.payload = {
             "package.json": json.dumps(package).encode(),
             "main.cjs": b"main", "preload.cjs": b"preload", "assets/icon.png": b"fixture",
@@ -26,11 +26,14 @@ class PayloadTests(unittest.TestCase):
             "node_modules/playwright-core/index.js": b"fixture-runtime",
             "node_modules/playwright-core/LICENSE": b"fixture-license",
         }
+        for name, version in {"electron-updater": "6.8.11", "semver": "7.7.3", "builder-util-runtime": "9.7.0"}.items():
+            self.payload[f"node_modules/{name}/package.json"] = json.dumps({"name": name, "version": version}).encode()
+            self.payload[f"node_modules/{name}/index.js"] = b"fixture-runtime"
         for name, data in self.payload.items():
             path = guard.DESKTOP / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        (guard.DESKTOP / "package-lock.json").write_text(json.dumps({"packages": {"node_modules/playwright-core": {"version": "1.63.0"}}}), encoding="utf-8")
+        (guard.DESKTOP / "package-lock.json").write_text(json.dumps({"packages": {"node_modules/" + name: {"version": version} for name, version in {**package["dependencies"], "builder-util-runtime": "9.7.0"}.items()}}), encoding="utf-8")
         for name in ("README.md", "index.d.ts"):
             (guard.DESKTOP / "node_modules/playwright-core" / name).write_bytes(b"omitted by packager")
 
@@ -51,6 +54,17 @@ class PayloadTests(unittest.TestCase):
         payload = {**self.payload, "node_modules/playwright-core/index.js": b"changed"}
         with self.assertRaisesRegex(RuntimeError, "Runtime source mismatch"):
             guard.audit_payload(payload)
+
+    def test_only_builder_metadata_removal_is_accepted(self):
+        key = "node_modules/electron-updater/package.json"
+        source = json.loads(self.payload[key])
+        source.update({"scripts": {"test": "test"}, "keywords": ["updater"], "bugs": "https://example.test"})
+        (guard.DESKTOP / key).write_text(json.dumps(source), encoding="utf-8")
+        guard.audit_payload(self.payload)
+        for field, value in (("version", "0.0.0"), ("main", "other.js"), ("dependencies", {"evil": "1"})):
+            changed = {**json.loads(self.payload[key]), field: value}
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "Runtime metadata mismatch"):
+                guard.audit_payload({**self.payload, key: json.dumps(changed).encode()})
 
     def test_wrong_installed_version_is_rejected(self):
         path = guard.DESKTOP / "node_modules/playwright-core/package.json"

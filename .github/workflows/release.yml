@@ -92,6 +92,7 @@ jobs:
             desktop/release/WishToken-Desktop-*.AppImage
             desktop/release/WishToken-Desktop-*.deb
             desktop/release/WishToken-Desktop-*.tar.gz
+            desktop/release/latest*.yml
           if-no-files-found: error
   draft:
     if: startsWith(github.ref, 'refs/tags/')
@@ -100,15 +101,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-fund
+        working-directory: desktop
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: packages
-          merge-multiple: true
-      - name: Create checksums
-        working-directory: packages
-        run: sha256sum WishToken-Desktop-* > SHA256SUMS.txt
+          merge-multiple: false
+      - name: Verify and merge native update manifests
+        run: node scripts/prepare-release.cjs packages release-assets
       - name: Create draft for maintainer review
-        run: gh release create "$RELEASE_TAG" packages/* --repo "$REPO" --draft --title "WishToken Desktop $RELEASE_TAG" --generate-notes
+        run: gh release create "$RELEASE_TAG" release-assets/* --repo "$REPO" --draft --title "WishToken Desktop $RELEASE_TAG" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
