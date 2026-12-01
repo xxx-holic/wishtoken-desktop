@@ -22,6 +22,32 @@ function fixture(t) {
   fs.writeFileSync(path.join(profileHome,'models.json'),'{"models":[]}');
   return {dataHome,home,profileHome,original,key:'local-test-key',accountID:'acc-first',channel:'codex'};
 }
+test('API-service main profile uses custom provider and restores without losing later MCP edits',t=>{
+  const f=fixture(t);
+  fs.writeFileSync(path.join(f.profileHome,'auth.json'),'{"OPENAI_API_KEY":"synthetic-model-key"}');
+  fs.rmSync(path.join(f.profileHome,'bridge-identity.json'));
+  const prepared=fs.readFileSync(path.join(f.profileHome,'config.toml'),'utf8').replace('requires_openai_auth = true','requires_openai_auth = false');
+  fs.writeFileSync(path.join(f.profileHome,'config.toml'),prepared);
+  const projection=profile.apply(profile.prepare({...f,key:'synthetic-model-key',apiService:true,channel:'bps',accountID:''}));
+  assert.equal(projection.provider,'wishtoken_local_api');
+  const config=fs.readFileSync(path.join(f.home,'config.toml'),'utf8');
+  assert.match(config,/model_provider = "wishtoken_local_api"/);assert.match(config,/requires_openai_auth = false/);
+  assert.doesNotMatch(config,/desktop-api\//);assert.equal(fs.existsSync(path.join(f.home,'bridge-identity.json')),false);
+  fs.appendFileSync(path.join(f.home,'config.toml'),'\n[mcp_servers.after_switch]\ncommand = "fixture"\n');
+  profile.restoreManaged(f.dataHome,f.home);
+  const restored=fs.readFileSync(path.join(f.home,'config.toml'),'utf8');
+  assert.match(restored,/mcp_servers.after_switch/);assert.doesNotMatch(restored,/wishtoken_local_api|synthetic-model-key/);
+  assert.equal(fs.readFileSync(path.join(f.home,'auth.json'),'utf8'),'{"original":true}');
+});
+
+test('restore keeps an API credential the user changed after takeover',t=>{
+  const f=fixture(t);
+  profile.apply(profile.prepare(f));
+  fs.writeFileSync(path.join(f.home,'auth.json'),'{"OPENAI_API_KEY":"user-replacement-fixture"}');
+  profile.restoreManaged(f.dataHome,f.home);
+  assert.equal(fs.readFileSync(path.join(f.home,'auth.json'),'utf8'),'{"OPENAI_API_KEY":"user-replacement-fixture"}');
+});
+
 test('BPS main-app search is live and restore retains prior root and profile preferences',t=>{
   const f=fixture(t);
   const original='web_search = "disabled"\n'+f.original.replace('[profiles.work]\n','[profiles.work]\nweb_search = "cached"\n');

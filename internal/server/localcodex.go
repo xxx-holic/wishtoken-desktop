@@ -24,6 +24,7 @@ import (
 var launchMu sync.Mutex
 
 type launchRecord struct {
+	APIService    bool      `json:"api_service,omitempty"`
 	ID            string    `json:"id"`
 	AccountID     string    `json:"account_id"`
 	Directory     string    `json:"directory"`

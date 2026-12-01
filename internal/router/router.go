@@ -163,6 +163,9 @@ type Request struct {
 	Headers http.Header
 	// Client is a short label of the downstream client kind (log only).
 	Client string
+	// AccountScope is set by authenticated local-service middleware, never by
+	// client JSON. A non-nil scope forces BPS and ignores the desktop selection.
+	AccountScope map[string]bool
 }
 
 // Result is a streaming Responses answer.
@@ -205,7 +208,22 @@ func apiErr(status int, code, message string) *Error {
 func (r *Router) Responses(ctx context.Context, req *Request) (*Result, *Error) {
 	cfg := r.Config()
 	accountID := strings.TrimSpace(req.Headers.Get("X-GPTBridge-Account"))
-	if accountID == "" {
+	if req.AccountScope != nil {
+		channel := strings.TrimSpace(req.Headers.Get("X-GPTBridge-Channel"))
+		if channel != "" && channel != RouteBPS {
+			return nil, apiErr(403, "local_api_channel", "Local API service only permits its BPS channel")
+		}
+		if accountID != "" && !req.AccountScope[accountID] {
+			return nil, apiErr(403, "local_api_member", "Selected account is not a member of this API service")
+		}
+		copyConfig := *cfg
+		copyConfig.RoutePolicy, copyConfig.NativeFallback, copyConfig.DesktopMode = config.PolicyBPSOnly, false, false
+		cfg = &copyConfig
+		copyRequest := *req
+		copyRequest.Headers = req.Headers.Clone()
+		copyRequest.Headers.Set("X-GPTBridge-Channel", RouteBPS)
+		req = &copyRequest
+	} else if accountID == "" {
 		accountID = cfg.ActiveAccountID
 	}
 	if req.Headers.Get("X-GPTBridge-Channel") == "bps_native" {
@@ -228,6 +246,9 @@ func (r *Router) Responses(ctx context.Context, req *Request) (*Result, *Error) 
 		requested = cfg.DefaultModel
 	}
 	requested = channelname.Model(requested)
+	if req.AccountScope != nil && (strings.HasSuffix(requested, "-fenjue") || strings.HasSuffix(requested, "-wm")) {
+		return nil, apiErr(403, "local_api_channel", "Requested model belongs to a different channel")
+	}
 	if channelname.Normalize(req.Headers.Get("X-GPTBridge-Channel")) == RouteFenjue || strings.HasSuffix(requested, "-fenjue") {
 		return r.executeFenjue(ctx, req, accountID, requested)
 	}
@@ -317,6 +338,9 @@ func (r *Router) Responses(ctx context.Context, req *Request) (*Result, *Error) 
 
 	route, reason := r.decide(cfg, resolved, body)
 	sessionKey := SessionKey(req.Headers, body)
+	if req.AccountScope != nil && sessionKey != "" {
+		sessionKey = "local-api|" + sessionKey
+	}
 	warnings := []string{}
 	if reason != "" {
 		warnings = append(warnings, "native route: "+reason)
@@ -326,7 +350,7 @@ func (r *Router) Responses(ctx context.Context, req *Request) (*Result, *Error) 
 	fallbackAllowed := cfg.NativeFallback && !cfg.DesktopMode && channel == "" && resolved.ForceRoute != RouteBPS && cfg.RoutePolicy != config.PolicyBPSOnly
 	var lastErr *Error
 	for attempt := 0; attempt < 4; attempt++ {
-		acc, err := r.Pool.Pick(ctx, pool.PickOptions{AccountID: accountID, SessionKey: sessionKey, Route: route, Model: resolved.Upstream, Exclude: tried})
+		acc, err := r.Pool.Pick(ctx, pool.PickOptions{AccountID: accountID, SessionKey: sessionKey, Route: route, Model: resolved.Upstream, Exclude: tried, AllowedAccounts: req.AccountScope})
 		if err != nil && route == RouteBPS && fallbackAllowed && errors.Is(err, pool.ErrAllUnavailable) {
 			// Every account may simply be denied for this model on Basispoints;
 			// the same accounts can still serve it natively.

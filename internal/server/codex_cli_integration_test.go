@@ -26,6 +26,14 @@ import (
 // Opt-in: a real installed Codex executes tools against the real local bridge.
 // Only the remote model is synthetic; no credentials or upstream API are used.
 func TestInstalledCodexBPS62ToolsAndSearch(t *testing.T) {
+	testInstalledCodexBPS62(t, false)
+}
+
+func TestInstalledCodexLocalAPIBPS62ToolsAndSearch(t *testing.T) {
+	testInstalledCodexBPS62(t, true)
+}
+
+func testInstalledCodexBPS62(t *testing.T, apiService bool) {
 	binary := os.Getenv("GPTBRIDGE_TEST_CODEX_BINARY")
 	if binary == "" {
 		t.Skip("set GPTBRIDGE_TEST_CODEX_BINARY to test an installed Codex")
@@ -49,9 +57,23 @@ func TestInstalledCodexBPS62ToolsAndSearch(t *testing.T) {
 			cfg.DesktopMode = true
 			cfg.APIKey = "fixture-cli-key"
 			f := newFixture(t, cfg, testAccount("fixture_cli", "fixture@example.test"))
+			key := cfg.APIKey
+			if apiService {
+				key = "fixture-local-api-cli-key"
+				if err := f.srv.updateLocalAPI(func(service *config.LocalAPIConfig) error {
+					service.Enabled, service.APIKey = true, key
+					service.MemberIDs = []string{f.srv.Store.List()[0].ID}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			handler := f.srv.Handler()
 			entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/responses") {
+					if r.Header.Get("Authorization") != "Bearer "+key {
+						t.Error("Codex sent the wrong local credential")
+					}
 					raw, _ := io.ReadAll(r.Body)
 					_ = r.Body.Close()
 					r.Body = io.NopCloser(strings.NewReader(string(raw)))
@@ -151,7 +173,7 @@ func TestInstalledCodexBPS62ToolsAndSearch(t *testing.T) {
 			}))
 			t.Cleanup(upstream.Close)
 			f.srv.Router.BPS.ResponsesURL = upstream.URL
-			o, err := localcodex.Prepare(localcodex.Options{Home: filepath.Join(root, "codex-home"), Directory: root, BaseURL: entry.URL, APIKey: cfg.APIKey, Channel: "bps", Model: model, Effort: "low"})
+			o, err := localcodex.Prepare(localcodex.Options{APIService: apiService, Home: filepath.Join(root, "codex-home"), Directory: root, BaseURL: entry.URL, APIKey: key, Channel: "bps", Model: model, Effort: "low"})
 			if err != nil {
 				t.Fatal(err)
 			}

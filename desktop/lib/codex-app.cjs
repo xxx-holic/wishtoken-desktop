@@ -49,7 +49,7 @@ function launchEnvironment(home, key, env = process.env, mode = 'isolated') {
   return { ...clean, CODEX_HOME: home, ...(mode === 'isolated' ? {CODEX_ELECTRON_USER_DATA_PATH:path.join(home,'app-data')} : {}), GPTBRIDGE_CODEX_KEY: key };
 }
 const psQuote = value => "'" + value.replaceAll("'", "''") + "'";
-async function launchStoreApp(executable, home, configPath, mode) {
+async function launchStoreApp(executable, home, configPath, mode, apiService = false) {
   const resultFile = path.join(home, `app-launch-${randomUUID()}.json`);
   // Packaged Windows APIs require package identity. Shell AppsFolder would
   // discard the selected profile, so run a hidden helper inside this package.
@@ -65,7 +65,7 @@ try {
   ${mode === 'isolated' ? "$psi.EnvironmentVariables['CODEX_ELECTRON_USER_DATA_PATH'] = " + psQuote(path.join(home, 'app-data')) : ''}
   $identity = ${psQuote(path.join(home, 'bridge-identity.json'))}
   if (Test-Path -LiteralPath $identity) { $psi.EnvironmentVariables['CODEX_AUTHAPI_BASE_URL'] = (Get-Content -Raw -LiteralPath $identity | ConvertFrom-Json).auth_api_url }
-  $psi.EnvironmentVariables['GPTBRIDGE_CODEX_KEY'] = (Get-Content -Raw -LiteralPath ${psQuote(configPath)} | ConvertFrom-Json).api_key
+  $psi.EnvironmentVariables['GPTBRIDGE_CODEX_KEY'] = (Get-Content -Raw -LiteralPath ${psQuote(configPath)} | ConvertFrom-Json).${apiService ? 'local_api.api_key' : 'api_key'}
   $child = [System.Diagnostics.Process]::Start($psi)
   Start-Sleep -Milliseconds 1800
   if ($child.HasExited -and $child.ExitCode -ne 0) { throw ('App exit: ' + $child.ExitCode) }
@@ -84,13 +84,13 @@ try {
     throw new Error('Codex 商店版启动未确认，请检查安装状态');
   } finally { fs.rmSync(resultFile, { force: true }); }
 }
-async function launchApp(binary, home, key, configPath, mode = 'isolated') {
+async function launchApp(binary, home, key, configPath, mode = 'isolated', apiService = false) {
   if (!['main','isolated'].includes(mode)) throw new Error('App 模式无效');
   const executable = appExecutable(binary);
   if (!executable) throw new Error('Codex App 路径已失效，请重新选择');
   const appData = path.join(home, 'app-data');
   if (mode === 'isolated') fs.mkdirSync(appData, { recursive: true, mode: 0o700 });
-  if (process.platform === 'win32' && /[\\/]WindowsApps[\\/]/i.test(executable)) return launchStoreApp(executable, home, configPath || path.resolve(home, '../..', 'config.json'), mode);
+  if (process.platform === 'win32' && /[\\/]WindowsApps[\\/]/i.test(executable)) return launchStoreApp(executable, home, configPath || path.resolve(home, '../..', 'config.json'), mode, apiService);
   const child = spawn(executable, launchArguments(home,mode), { env: launchEnvironment(home,key,process.env,mode), cwd: os.homedir(), detached: true, stdio: 'ignore', windowsHide: false });
   await new Promise((resolve, reject) => {
     let timer;
