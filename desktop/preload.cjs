@@ -5,6 +5,16 @@ const invoke = (method, data) => ipcRenderer.invoke('gptbridge', method, data).t
   return result.data;
 });
 contextBridge.exposeInMainWorld('bridge', Object.freeze({
+  updateStatus: () => invoke('updateStatus'),
+  updateCheck: () => invoke('updateCheck'),
+  updateDownload: () => invoke('updateDownload'),
+  updateCancel: () => invoke('updateCancel'),
+  updateInstall: () => invoke('updateInstall'),
+  updateLater: () => invoke('updateLater'),
+  updateSkip: () => invoke('updateSkip'),
+  updateSettings: data => invoke('updateSettings', data),
+  onUpdate: listener => { const handler = (_event, state) => listener(state); ipcRenderer.on('wishtoken-update', handler); return () => ipcRenderer.removeListener('wishtoken-update', handler); },
+  onOpenUpdates: listener => { const handler = () => listener(); ipcRenderer.on('wishtoken-open-updates', handler); return () => ipcRenderer.removeListener('wishtoken-open-updates', handler); },
   snapshot: () => invoke('snapshot'),
   featureStatus: () => invoke('featureStatus'),
   featureActivate: code => invoke('featureActivate',code),

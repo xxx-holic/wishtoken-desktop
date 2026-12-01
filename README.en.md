@@ -1,42 +1,60 @@
 # WishToken Desktop
 
-[中文](README.md) · [Downloads](https://github.com/xxx-holic/wishtoken-desktop/releases) · [Account shop](https://wishtoken.team/) · [API relay](https://wishtoapp.com/)
+[中文](README.md) · [Downloads](https://github.com/xxx-holic/wishtoken-desktop/releases) · [Setup guide](docs/QUICKSTART.md) · [Community](https://t.me/wishtoken_group)
 
-An open-source desktop companion for WishToken and Codex on Windows, macOS and Linux. Import authorized Team account JSON, inspect quotas, switch the main Codex App account and continue existing projects and saved conversations. Separate App instances and isolated CLI workspaces remain available. Main App switching backs up the original configuration and offers restoration in Settings.
+A desktop tool for managing and switching Codex accounts. Import accounts, check remaining quota, choose a channel and model, then launch Codex with your existing projects and conversations.
 
-**[Official Telegram community](https://t.me/wishtoken_group) · [Announcements](https://t.me/wishtoken_channel) · [Contact](https://t.me/wishtoken_team)**
+Available for Windows, macOS and Linux. Accounts are stored locally.
 
-Select BPS or native Codex explicitly (BPS by default). Sessions remain pinned to their account and channel. Native speed preferences are recorded separately from the service tier actually reported upstream. Visual pelican comparisons support batch runs, isolated HTML previews and saved results; they are not intelligence scores or proof of the upstream model identity.
+![WishToken Desktop account view](docs/assets/accounts.png)
 
-Account credentials stay in the local data directory. There is no telemetry, embedded account, invitation credential, or automatic upload to WishToken. Optional business and release links open in your browser.
+## Features
 
-Current preview: **`0.9.0-fenjue-preview.7`**. See the [versioned release](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.7) for platform packages, checksums and validation status. This version adds BPS GPT-6.2 Astra/Sol routing, basic live web search with sources, restoration of main-app search settings, and preference for the installed Codex App's bundled CLI. Live BPS search passed; both real 6.2 probes encountered upstream rate limits, so completed 6.2 inference is not verified for the test account. See [compatibility and evidence](docs/BPS_TRANSPORT.md).
+- **Multiple accounts:** import account files or sign in, check quota, add notes and search.
+- **Quick switching:** switch the main Codex App account or launch a separate instance or CLI.
+- **Explicit choices:** choose BPS, native Codex, or the Fenjue and Work preview channels. Failed requests do not silently switch channels.
+- **BPS models and search:** select GPT-6.2 Astra / Sol, use basic web search and Codex local file tools. See [channel capabilities](docs/BPS_TRANSPORT.md) for model and reasoning limits.
+- **Compare responses:** run the same prompt across channels and save the results.
+- **In-app updates:** receive a notification, download the new version and confirm installation.
 
-**Windows x64: [Installer EXE](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.7/WishToken-Desktop-0.9.0-fenjue-preview.7-win-x64.exe) · [Portable ZIP](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.7/WishToken-Desktop-0.9.0-fenjue-preview.7-win-x64.zip)**. Extract the entire ZIP and run `WishToken Desktop.exe`, keeping its resource files alongside it.
+Fenjue requires a separate [feature code](docs/FEATURE_LICENSE.md). BPS and native Codex do not. Model output depends on the upstream service; comparisons are not quality guarantees.
 
-BPS exposes low/medium/high/xhigh reasoning; Max/Ultra and Fast remain unavailable. Local commands and file patches execute in Codex, while verified basic live web search executes upstream. Custom domain/location/context filters and image search are not silently discarded; unsupported search declarations return an explicit error.
+## Download and start
 
-Fenjue requires a [feature license](docs/FEATURE_LICENSE.md) before its separate login and subscription binding. BPS and native Codex do not require that feature code. See [Fenjue setup](docs/FENJUE_PREVIEW.md), the [BPS-to-native workflow](docs/BPS_NATIVE_PREVIEW.md), and the [observed BPS case and its limits](docs/BPS_OBSERVED_CASE.md). No fixed cooldown interval or permanent quality improvement is guaranteed.
+**Preview.8: [Windows installer](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.8/WishToken-Desktop-0.9.0-fenjue-preview.8-win-x64.exe) · [Windows portable ZIP](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.8/WishToken-Desktop-0.9.0-fenjue-preview.8-win-x64.zip) · [All platforms](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.8)**
 
-Preview.5 adds protocol-first child account import: paste one `email----password----TOTP seed` per line and explicitly choose Codex or BPS authorization. Accounts use separate HTTP sessions, multiple workspaces require a selection, and saved records can be selected immediately. Passwords and seeds are transient and never written to the account store. Browser automation remains an explicit fallback; JSON import is unchanged. See [authorization and verification](docs/BPS_TRANSPORT.md).
+1. Install WishToken Desktop and install Codex App or CLI separately.
+2. Import your account file or sign in from the client.
+3. Select an account, channel and model, then launch Codex.
 
-See the [setup guide](docs/QUICKSTART.md), [privacy documentation](docs/PRIVACY.md), [security policy](SECURITY.md) and [contribution guide](CONTRIBUTING.md). Release notes describe validation status. macOS downloads are unsigned development bundles unless a release explicitly states otherwise.
+Extract the entire portable ZIP before running `WishToken Desktop.exe`. macOS packages support Apple Silicon and Intel; Linux packages include AppImage, deb and tar.gz.
 
-Linux x64 builds include AppImage, deb and tar.gz packages. See the [Linux guide](docs/LINUX.md) for desktop and terminal requirements. Codex CLI or a compatible graphical Codex installation must be installed separately.
+**Upgrading an older client:** Preview.7 and earlier need one manual installation of Preview.8. Later updates can be checked and downloaded inside the app. Windows supports confirmed restart and installation; Mac and non-AppImage Linux downloads require manual installation. See [updates](docs/UPDATES.md).
 
-Build with Go 1.25+, Node.js 24 and npm: `go test ./...`, then `cd desktop`, `npm ci`, `npm test` and `npm run dist:win` or `npm run dist:mac` on the appropriate platform.
+Packages are currently unsigned, and Mac packages are not notarized. See the [setup guide](docs/QUICKSTART.md), [Linux guide](docs/LINUX.md) and release notes for requirements and validation coverage.
 
-The bundled protocol transport is built with Python 3.12: from the repository root, install `python -m pip install -r desktop/protocol/requirements.txt pyinstaller==6.21.0`. Build it natively for each OS/architecture using `npm --prefix desktop run login-helper`; end users do not need Python. Mac cross-packaging requires the corresponding native helper first.
+## Documentation
 
-## WishToken services and community
+[BPS](docs/BPS_TRANSPORT.md) · [BPS to native](docs/BPS_NATIVE_PREVIEW.md) · [Fenjue](docs/FENJUE_PREVIEW.md) · [Work preview](docs/WORK_PREVIEW.md) · [Changelog](CHANGELOG.md)
 
-Accounts, subscription top-ups and metered multi-model API access:
+## Development
 
-- [Account shop](https://wishtoken.team/): ChatGPT, Claude, Gemini, Grok, Cursor and Muse accounts, seats, subscriptions and credit packages; self-operated Team5X / GPT Free and full-price ChatGPT / Claude / Grok top-ups.
-- [API relay](https://wishtoapp.com/): choose a channel and pay by usage. [Current channels and rates](https://sub2api.wishtoapp.com/guide/channels?utm_source=wishtoken).
-- [Liandong shop](https://wzyp.cn/shop/6YHGJOPN): additional accounts and services. Check each product page for price, stock, delivery and warranty.
-- Wholesale, reseller onboarding, free distribution keys and automatic pool replenishment. [Hosted dispatch beta](https://wishtoken.team/shop/dispatch) tracks owner accounts, schedules and output, with TXT / ZIP delivery. New onboarding is subject to page availability; contact [@wishtoken_team](https://t.me/wishtoken_team). Distribution code: `r5tcjnab`.
+Requires Go 1.25+, Node.js 24 and npm. After cloning:
 
-The old Telegram group is read-only. Use the [new community](https://t.me/wishtoken_group), [notification channel](https://t.me/wishtoken_channel), or search QQ group `1065568670`. The desktop's shop/cooperation page includes these links and copyable codes; shopping is optional and separate from local account management.
+```sh
+go vet ./...
+go test ./...
+cd desktop
+npm ci
+npm run backend
+npm test
+npm start
+```
 
-MIT licensed; third-party notices are in [NOTICE.md](NOTICE.md). This project is not affiliated with OpenAI or Microsoft.
+See [contributing](CONTRIBUTING.md) for packaging, the protocol login helper and release checks.
+
+## Links
+
+[Account shop](https://wishtoken.team/) · [API relay](https://wishtoapp.com/) · [Announcements](https://t.me/wishtoken_channel) · [Contact](https://t.me/wishtoken_team)
+
+[MIT license](LICENSE) · [Third-party notices](NOTICE.md) · [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md)

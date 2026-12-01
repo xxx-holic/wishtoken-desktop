@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, clipboard, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, clipboard, nativeTheme, net } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -19,6 +19,8 @@ const { AutoLogin } = require('./lib/auto-login.cjs');
 const { SubscriptionBinding } = require('./lib/subscription-binding.cjs');
 const { normalizeChannel } = require('./lib/channel-name.cjs');
 const { requireFenjue, licenseCode } = require('./lib/feature-access.cjs');
+const { Updates } = require('./lib/updates.cjs');
+const { launchWindowsInstaller } = require('./lib/update-installer.cjs');
 
 const dataHome = process.env.GPTBRIDGE_DESKTOP_HOME || path.join(os.homedir(), '.gptbridge-desktop');
 const primaryHome = mainProfile.mainHome();
@@ -27,7 +29,7 @@ app.setPath('userData', path.join(dataHome, 'shell'));
 app.setAppUserModelId('app.gptbridge.team');
 const lock = app.requestSingleInstanceLock();
 if (!lock) app.quit();
-let window, tray, service, pelican, work, autoLogin, subscriptionBinding, codexApp, quitting = false, allowQuit = false;
+let window, tray, service, pelican, work, autoLogin, subscriptionBinding, codexApp, updates, quitting = false, allowQuit = false;
 const page = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
 const prefsPath = path.join(dataHome, 'desktop.json');
 let prefs = {};
@@ -50,6 +52,12 @@ async function requestQuit() {
   const result = await dialog.showMessageBox(window, { type: 'question', title: '退出 WishToken Desktop', message: '退出将停止本地服务', detail: '正在运行的 Codex 将无法继续请求。只想隐藏窗口，请选择“留在后台”。', buttons: ['留在后台', '退出客户端'], defaultId: 0, cancelId: 0 });
   if (result.response === 0) { window.hide(); return; }
   quitting = true;
+  await closeServices();
+  allowQuit = true;
+  app.quit();
+}
+async function closeServices() {
+  updates?.stop();
   if (prefs.restore_on_exit !== false) {
     try { mainProfile.restoreManaged(dataHome, primaryHome); }
     catch (error) {
@@ -61,8 +69,6 @@ async function requestQuit() {
   await pelican?.close();
   await service?.stop();
   await work?.close();
-  allowQuit = true;
-  app.quit();
 }
 async function importPaths(paths) {
   if (!Array.isArray(paths) || paths.length > 100 || paths.some(file => typeof file !== 'string' || !path.isAbsolute(file) || path.extname(file).toLowerCase() !== '.json')) throw new Error('请选择 JSON 文件，单次最多 100 个');
@@ -88,6 +94,14 @@ async function confirmMainRestart(restore) {
 }
 async function handle(method, input) {
   switch (method) {
+    case 'updateStatus': return updates.snapshot();
+    case 'updateCheck': return updates.check(true);
+    case 'updateDownload': return updates.download();
+    case 'updateCancel': return updates.cancel();
+    case 'updateInstall': return updates.install();
+    case 'updateLater': return updates.defer(false);
+    case 'updateSkip': return updates.defer(true);
+    case 'updateSettings': return updates.settings(input);
     case 'snapshot': {
       const [status, accounts, codex, models, settings, feature] = await Promise.all(['/api/status', '/api/accounts', '/api/codex/launch', '/api/models', '/api/settings', '/api/features/fenjue/license'].map(route => service.request(route)));
       return { status, features:{fenjue:feature}, accounts: accounts.accounts, codex: { ...codex, app: codexApp, main_app: mainProfile.status(dataHome, primaryHome) }, models, settings: { proxy_url: settings.proxy_url, bps_transport: settings.bps_transport, auto_refresh: settings.auto_refresh, usage_probe: settings.usage_probe }, preferences: prefs, platform: process.platform, version: app.getVersion() };
@@ -308,6 +322,20 @@ if (lock) {
     subscriptionBinding = new SubscriptionBinding({ service, home: dataHome });
     pelican = new Pelican(dataHome, (body, signal) => service.request('/api/pelican/generate', 'POST', body, 910000, signal));
     await pelican.listen();
+    const { NsisUpdater, AppImageUpdater, AppUpdater } = require('electron-updater');
+    const updater = process.platform === 'win32' ? new NsisUpdater() : process.platform === 'linux' && process.env.APPIMAGE ? new AppImageUpdater() : new AppUpdater();
+    updates = new Updates({home:dataHome, version:app.getVersion(), packaged:app.isPackaged, updater, fetch:(...args) => net.fetch(...args),
+      onChange:state => { if (window && !window.isDestroyed()) window.webContents.send('wishtoken-update', state); },
+      confirmInstall:async version => {
+        if (switchingApp || autoLogin.busy()) throw new Error('请先完成账号切换或授权再安装更新');
+        const result = await dialog.showMessageBox(window, {type:'question', title:'安装 WishToken 更新', message:`重启并安装 ${version}？`, detail:'请先保存 Codex 任务。更新会停止本地服务并退出 WishToken，账号和设置会保留。安装完成后重新打开客户端；便携版将转为安装版。', buttons:['稍后','重启并安装'], defaultId:0, cancelId:0});
+        return result.response === 1;
+      },
+      beforeInstall:async () => { quitting = true; await closeServices(); allowQuit = true; },
+      installUpdate:process.platform === 'win32' ? async file => { await launchWindowsInstaller(file); app.quit(); } : undefined,
+      recoverInstall:async () => { if (!quitting) return; quitting = false; allowQuit = false; await work.listen().catch(() => {}); await pelican.listen().catch(() => {}); await service.start().catch(() => {}); if (!process.env.GPTBRIDGE_DESKTOP_HOME) updates.start(); show(); },
+      showDownload:async file => { shell.showItemInFolder(file); }
+    });
     const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
     window = new BrowserWindow({ width: 1400, height: 940, minWidth: 980, minHeight: 690, show: false, title: 'WishToken Desktop', backgroundColor: '#f3f6fc', icon, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -317,7 +345,7 @@ if (lock) {
     window.on('close', event => { if (!quitting) { event.preventDefault(); window.hide(); } });
     tray = new Tray(icon.resize({ width: process.platform === 'darwin' ? 22 : 20, height: process.platform === 'darwin' ? 22 : 20 }));
     tray.setToolTip('WishToken Desktop · 本地 Codex 服务');
-    tray.setContextMenu(Menu.buildFromTemplate([{ label: '打开 WishToken Desktop', click: show }, { type: 'separator' }, { label: '退出客户端', click: requestQuit }]));
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: '打开 WishToken Desktop', click: show }, { label:'检查更新', click:() => { show(); window.webContents.send('wishtoken-open-updates'); void updates.check(true); } }, { type: 'separator' }, { label: '退出客户端', click: requestQuit }]));
     tray.on('double-click', show);
     if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'WishToken Desktop', submenu: [{ label: '显示主窗口', click: show }, { type: 'separator' }, { label: '退出', accelerator: 'Command+Q', click: requestQuit }] }, { role: 'editMenu' }, { role: 'windowMenu' }]));
     else Menu.setApplicationMenu(null);
@@ -329,5 +357,7 @@ if (lock) {
     await service.start().catch(() => {}); // The UI presents a recoverable error.
     await window.loadURL(page);
     show();
+    // Isolated research/test homes never initiate background network checks.
+    if (!process.env.GPTBRIDGE_DESKTOP_HOME) updates.start();
   }).catch(error => { dialog.showErrorBox('WishToken Desktop 启动失败', safeError(error)); allowQuit = true; app.quit(); });
 }

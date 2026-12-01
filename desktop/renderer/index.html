@@ -17,6 +17,8 @@
   <script src="bps-native.js" defer></script>
   <script src="feature-license.js" defer></script>
   <script src="bps-guide.js" defer></script>
+  <link rel="stylesheet" href="updates.css">
+  <script src="updates.js" defer></script>
 </head>
 <body>
   <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -47,12 +49,13 @@
       <button class="nav-item" data-page="settings"><svg><use href="#i-settings"/></svg>设置</button>
       <button class="nav-item" data-page="business"><svg><use href="#i-shop"/></svg>商城与合作</button>
     </nav>
-    <div class="community-links"><button data-link="community">TG 官方交流群</button><button data-link="releases">下载与版本更新</button><button data-link="project">GitHub 项目主页</button></div><div class="sidebar-note"><div class="note-icon"><svg><use href="#i-terminal"/></svg></div><strong>切换账号，接着工作</strong><p>主 App 沿用原有项目，<br>继续已保存的会话。</p></div>
+    <div class="community-links"><button data-link="community">TG 官方交流群</button><button id="open-updates">检查版本更新</button><button data-link="project">GitHub 项目主页</button></div><div class="sidebar-note"><div class="note-icon"><svg><use href="#i-terminal"/></svg></div><strong>切换账号，接着工作</strong><p>主 App 沿用原有项目，<br>继续已保存的会话。</p></div>
     <footer><div class="service-state"><span class="dot" id="service-dot"></span><span id="service-label">正在连接本地服务</span></div><div class="version">专用客户端 <span id="version">—</span></div></footer>
   </aside>
   <main>
     <header class="page-header"><div><h1 id="page-title">账号管理</h1></div><div class="header-actions"><button id="refresh-all" class="secondary"><svg><use href="#i-refresh"/></svg>刷新额度</button><button id="login-account" class="secondary">授权登录</button><button id="import-files" class="primary"><svg><use href="#i-upload"/></svg>导入 JSON</button></div></header>
     <div id="connection-error" class="banner error" hidden><span></span><button id="repair-service">重新连接</button></div>
+    <div id="update-banner" class="update-banner" hidden role="status"><span id="update-banner-text"></span><button id="update-view" class="secondary">查看更新</button><button id="update-banner-later" class="text-button">稍后提醒</button></div>
     <section id="page-accounts" class="page">
       <div class="overview"><div><span>已导入账号</span><strong id="total-count">—</strong></div><div><span>凭据就绪</span><strong id="ready-count">—</strong></div><div class="current-summary"><span>当前启动账号</span><strong id="current-label">尚未启动</strong></div><div class="route-pill"><span class="dot"></span><span id="route-label">BPS 通道</span></div></div>
       <div class="workspace">
@@ -117,6 +120,16 @@
       <section class="business-community" aria-labelledby="business-community"><h3 id="business-community">官方社群已迁移</h3><p>旧 TG 群已转为只读，交流与通知请使用以下新入口。</p><div class="business-actions"><button data-link="community" class="secondary">TG 唯一交流群</button><button data-link="announcements" class="secondary">TG 唯一通知频道</button><button data-business-code="qq" class="secondary">复制 QQ 群号 · 1065568670</button></div><p class="business-note">QQ 请搜群号加入。以上业务入口在系统浏览器打开。</p></section>
     </section>
     <section id="page-settings" class="page" hidden>
+      <section id="client-updates" class="settings-card update-card" aria-labelledby="update-heading">
+        <div class="update-heading"><h2 id="update-heading">版本更新</h2><span id="update-current" class="small"></span></div>
+        <p id="update-status" role="status" aria-live="polite">正在读取更新状态…</p>
+        <p id="update-error" class="danger-text" role="alert" hidden></p>
+        <div id="update-progress-wrap" hidden><progress id="update-progress" max="100" value="0" aria-label="更新下载进度"></progress><p id="update-progress-text" class="small"></p></div>
+        <div class="update-actions"><button id="update-check" class="secondary">检查更新</button><button id="update-download" class="primary" hidden>下载更新</button><button id="update-cancel" class="secondary" hidden>取消下载</button><button id="update-install" class="primary" hidden>重启并安装</button><button id="update-later" class="text-button" hidden>明天提醒</button><button id="update-skip" class="text-button" hidden>跳过此版本</button></div>
+        <details id="update-notes-wrap" hidden><summary>本次更新内容</summary><pre id="update-notes"></pre></details>
+        <label class="toggle-row"><span><strong>自动检查并提醒更新</strong><small>启动后及每 6 小时检查。不会自动下载，也不会中断任务安装。</small></span><input type="checkbox" id="update-automatic" checked></label>
+        <p id="update-platform-note" class="small"></p><p class="small">从公开发布源下载并校验安装包，不上传账号资料。Preview.7 及更早版本需先覆盖安装一次带更新功能的版本。</p>
+      </section>
       <div class="settings-card" id="bps-guide"><h2>BPS 授权与复测</h2><p>只有 BPS 授权也能直接使用 BPS 通道；原生 Codex 和“BPS → 原生”仍需要独立的原生授权。</p><div class="horizontal"><button id="bps-guide-login" class="primary">重新授权 BPS</button><button id="bps-guide-test" class="secondary">准备原糖果题</button></div><details><summary>退出全部设备后，如何保留可比较的结果</summary><ol><li>先保存同账号、同题目、同模型与推理档位的基线回答。</li><li>在 ChatGPT 网页退出全部设备，停用该账号各条授权记录并记下时间。静置期间不运行自动续期、额度探针、预热或测试。</li><li>结束静置后重新授权 BPS；旧凭据可能已失效。授权完成后核对邮箱、工作区和启用状态。</li><li>选择纯 BPS，使用原题复测并保存原文、时间、实际通道和返回模型。单次答对只表示本次样本通过。</li></ol><p class="small">本地记录的一次实际样本：2026-11-27 14:43 退出全部设备，22:42 完成新 BPS 授权，22:55 原题回答 21，策略与证明均通过人工核对。当天此前 BPS 回答过 28／29。本次没有 40 次预热，原生复测受邮箱验证阻塞。不能由此确定恢复原因或承诺固定冷却时长。</p></details></div>
       <div class="settings-card" id="fenjue-license-settings"><h2>焚诀通道功能授权</h2><p id="feature-license-status" role="status">正在读取本地授权状态…</p><p class="small">此功能默认锁定。复制安装标识向签发方获取授权码；BPS 和原生授权无需此码。</p><label class="field-label" for="feature-installation">本机安装标识</label><input id="feature-installation" class="full" readonly><button id="feature-copy" class="secondary" disabled>复制安装标识</button><label class="field-label" for="feature-code">功能授权码</label><textarea id="feature-code" class="full" rows="3" maxlength="8192" spellcheck="false" autocomplete="off" aria-describedby="feature-error" placeholder="完整粘贴 WTK1 开头的授权码"></textarea><p id="feature-error" class="danger-text" role="alert" hidden></p><div class="horizontal"><button id="feature-activate" class="primary">验证并解锁</button><button id="feature-deactivate" class="text-button" hidden>移除本地功能授权</button></div></div>
       <div class="settings-card" id="fenjue-settings"><h2>焚诀订阅通道 · 预览</h2><p>先授权焚诀，再在订阅设置连接 ChatGPT。登录完成后的模型请求通过 HTTP API 发送。</p><div class="horizontal"><button id="fenjue-login" class="primary">授权登录焚诀</button><button id="fenjue-byok" class="secondary">打开订阅绑定页</button><button id="fenjue-bind" class="secondary">账密协议绑定</button></div><label for="fenjue-account" class="field-label">焚诀账号</label><select id="fenjue-account" class="full"></select><button id="fenjue-check" class="secondary" disabled>检查订阅绑定</button><p id="fenjue-status" class="small" role="status">先授权焚诀，或导入 type 为 fenjue 的 JSON。</p><p class="small">支持 Responses、工具和图片输入；Codex App 使用独立实例。每次请求核对订阅和模型，失败不换号、不切通道。测智保留原题与原始回答，是否改善需同账号对照。</p></div>

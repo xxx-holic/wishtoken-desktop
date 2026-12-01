@@ -1,6 +1,6 @@
 {
   "name": "wishtoken-desktop",
-  "version": "0.9.0-fenjue-preview.7",
+  "version": "0.9.0-fenjue-preview.8",
   "private": true,
   "description": "WishToken companion for local Codex accounts, explicit channels and existing workspaces",
   "main": "main.cjs",
@@ -19,7 +19,9 @@
     "smoke": "node test/features-smoke.cjs"
   },
   "dependencies": {
-    "playwright-core": "1.63.0"
+    "electron-updater": "6.8.11",
+    "playwright-core": "1.63.0",
+    "semver": "7.7.3"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
