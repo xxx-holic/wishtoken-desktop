@@ -47,7 +47,7 @@ func StripHostedTools(body object) []string {
 	for _, raw := range tools {
 		tool, _ := raw.(object)
 		kind := text(tool["type"])
-		if isHostedTool(kind) {
+		if isHostedTool(kind) && !isWebSearch(kind) {
 			removed = append(removed, strings.ToLower(kind))
 			continue
 		}
@@ -146,10 +146,7 @@ func declaredToolsReason(value any) string {
 				return reason
 			}
 		case strings.HasPrefix(kind, "web_search"):
-			if external, ok := tool["external_web_access"].(bool); ok && external {
-				return RouteWebSearch
-			}
-			if text(tool["search_context_size"]) == "high" {
+			if _, supported := webSearchMode(tool); !supported {
 				return RouteWebSearch
 			}
 		case kind == "image_generation":

@@ -28,10 +28,9 @@ const (
 	SchedulerLeastUsed  = "least_used"  // lowest recent request count first
 )
 
-// DefaultBPSModels are the models verified to be served by the Basispoints
-// gateway. Others are rejected upstream with basispoints_model_access_changed,
-// so they are routed to the native Codex channel unless the list is overridden.
-var DefaultBPSModels = []string{"gpt-5.6-sol", "gpt-6-astra"}
+// DefaultBPSModels are the client models admitted by the BPS access catalog.
+// Availability and capacity remain upstream decisions for each request.
+var DefaultBPSModels = []string{"gpt-5.6-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol"}
 
 // Config is the persisted bridge configuration.
 type Config struct {
@@ -140,6 +139,17 @@ func Load(path string) (*Config, error) {
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, cfg); err != nil {
 			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
+	}
+	// Upgrade only the old desktop default. Preserve custom allowlists and
+	// let explicit environment overrides take precedence over migration.
+	if cfg.DesktopMode && len(cfg.BPSModels) == 2 {
+		legacy := map[string]bool{}
+		for _, model := range cfg.BPSModels {
+			legacy[strings.ToLower(strings.TrimSpace(model))] = true
+		}
+		if legacy["gpt-5.6-sol"] && legacy["gpt-6-astra"] {
+			cfg.BPSModels = append([]string(nil), DefaultBPSModels...)
 		}
 	}
 	cfg.ApplyEnv()

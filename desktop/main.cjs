@@ -298,7 +298,12 @@ if (lock) {
     const executable = process.platform === 'win32' ? 'gptbridge.exe' : 'gptbridge';
     const binary = app.isPackaged ? path.join(process.resourcesPath, 'backend', executable) : path.join(__dirname, 'backend', `${platformFolder}-${process.arch}`, executable);
     work = new Work(dataHome); await work.listen();
-    service = new BridgeService({ home: dataHome, binary, work });
+    const serviceEnv = { ...process.env };
+    if (!serviceEnv.GPTBRIDGE_CODEX_BIN) {
+      const bundled = appRuntime.bundledCLI(codexApp.binary);
+      if (bundled) serviceEnv.GPTBRIDGE_CODEX_BIN = bundled;
+    }
+    service = new BridgeService({ home: dataHome, binary, work, env: serviceEnv });
     autoLogin = new AutoLogin({ service, home: dataHome });
     subscriptionBinding = new SubscriptionBinding({ service, home: dataHome });
     pelican = new Pelican(dataHome, (body, signal) => service.request('/api/pelican/generate', 'POST', body, 910000, signal));

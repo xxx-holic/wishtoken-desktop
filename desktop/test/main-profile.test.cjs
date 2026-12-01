@@ -22,6 +22,29 @@ function fixture(t) {
   fs.writeFileSync(path.join(profileHome,'models.json'),'{"models":[]}');
   return {dataHome,home,profileHome,original,key:'local-test-key',accountID:'acc-first',channel:'codex'};
 }
+test('BPS main-app search is live and restore retains prior root and profile preferences',t=>{
+  const f=fixture(t);
+  const original='web_search = "disabled"\n'+f.original.replace('[profiles.work]\n','[profiles.work]\nweb_search = "cached"\n');
+  fs.writeFileSync(path.join(f.home,'config.toml'),original);
+  fs.writeFileSync(path.join(f.profileHome,'config.toml'),'web_search = "live"\n'+fs.readFileSync(path.join(f.profileHome,'config.toml'),'utf8'));
+  profile.apply(profile.prepare({...f,channel:'bps'}));
+  const switched=fs.readFileSync(path.join(f.home,'config.toml'),'utf8');
+  assert.match(switched,/^web_search = "live"$/m);
+  assert.equal((switched.match(/^web_search\s*=/gm)||[]).length,1);
+  profile.restoreManaged(f.dataHome,f.home);
+  const restored=fs.readFileSync(path.join(f.home,'config.toml'),'utf8');
+  assert.match(restored,/^web_search = "disabled"$/m);
+  assert.match(restored,/\[profiles\.work\][\s\S]*?web_search = "cached"/);
+});
+
+test('non-BPS main-app launch preserves effective search preference',t=>{
+  const f=fixture(t);
+  fs.writeFileSync(path.join(f.home,'config.toml'),'web_search = "cached"\n'+f.original);
+  fs.writeFileSync(path.join(f.profileHome,'config.toml'),'web_search = "disabled"\n'+fs.readFileSync(path.join(f.profileHome,'config.toml'),'utf8'));
+  profile.apply(profile.prepare(f));
+  assert.match(fs.readFileSync(path.join(f.home,'config.toml'),'utf8'),/^web_search = "cached"$/m);
+});
+
 test('main switch preserves provider, projects, sessions and unrelated TOML',t=>{
   const f=fixture(t), change=profile.apply(profile.prepare(f));
   const config=fs.readFileSync(path.join(f.home,'config.toml'),'utf8');

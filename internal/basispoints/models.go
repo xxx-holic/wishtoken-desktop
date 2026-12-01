@@ -61,6 +61,8 @@ var Catalog = []ModelInfo{
 	{ID: "gpt-5.6-sol", DisplayName: "GPT-5.6 Sol", ContextWindow: DefaultContextWindow},
 	{ID: "gpt-5.6-terra", DisplayName: "GPT-5.6 Terra", ContextWindow: DefaultContextWindow},
 	{ID: "gpt-5.6-luna", DisplayName: "GPT-5.6 Luna", ContextWindow: DefaultContextWindow},
+	{ID: "gpt-6.2-astra", DisplayName: "GPT-6.2 Astra", ContextWindow: DefaultContextWindow},
+	{ID: "gpt-6.2-sol", DisplayName: "GPT-6.2 Sol", ContextWindow: DefaultContextWindow},
 }
 
 // Efforts were verified against BPS. max is rejected upstream with HTTP 422.

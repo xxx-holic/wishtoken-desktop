@@ -50,7 +50,7 @@ var userMessages = map[string]string{
 	CategoryImageInput:   "图片参数无效：支持 HTTPS 链接、base64 图片或 BPS 附件 ID，清晰度为 auto、low、high 或 original。 / Invalid Basispoints image input.",
 	CategoryImageLimit:   "整段会话的图片超过本地桥接容量，请压缩图片或压缩会话历史后重试。 / Conversation images exceed a local bridge limit.",
 	CategoryToolChoice:   "Basispoints 渠道只支持 tool_choice 为 auto 或 none。 / Basispoints supports tool_choice auto or none only.",
-	CategoryToolCatalog:  "工具声明无法经 Basispoints 转发：只支持带名称的 function / custom 客户端工具。 / Only named function/custom client tools are supported.",
+	CategoryToolCatalog:  "工具声明无法经 BPS 转发：支持带名称的 function/custom 客户端工具及基础实时网页搜索；不支持自定义搜索限制。 / Unsupported client tool or hosted-search constraints.",
 	CategoryHistoryRef:   "Basispoints 需要完整对话历史，不支持 previous_response_id 或 item_reference。 / Basispoints needs the expanded history.",
 	CategoryReasoning:    "Basispoints 不支持该推理设置。 / Unsupported reasoning configuration.",
 	CategoryOutputFormat: "结构化输出参数无效。 / Invalid structured output parameters.",

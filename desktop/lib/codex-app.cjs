@@ -35,6 +35,13 @@ async function discoverApp(preferred) {
   for (const candidate of candidates) if ((executable = appExecutable(candidate))) return { installed: true, binary: executable };
   return { installed: false, binary: '', error: process.platform === 'linux' ? '未检测到兼容的 Codex 图形程序；Linux 可使用 Codex CLI，或手动指定已有图形客户端' : '未找到 Codex App，请安装官方客户端或手动选择应用路径' };
 }
+function bundledCLI(binary, platform = process.platform) {
+  const app = appExecutable(binary, platform);
+  if (!app) return '';
+  const resources = platform === 'darwin' ? path.resolve(path.dirname(app), '..', 'Resources') : path.join(path.dirname(app), 'resources');
+  const candidate = path.join(resources, platform === 'win32' ? 'codex.exe' : 'codex');
+  try { return fs.statSync(candidate).isFile() ? candidate : ''; } catch { return ''; }
+}
 function launchEnvironment(home, key, env = process.env, mode = 'isolated') {
   const clean = Object.fromEntries(Object.entries(env).filter(([k]) => !/^(CODEX_|GPTBRIDGE_|ELECTRON_|NODE_OPTIONS$|OPENAI_API_KEY$|OPENAI_BASE_URL$)/i.test(k)));
   const identity = path.join(home, 'bridge-identity.json');
@@ -133,4 +140,4 @@ async function closeMainProcesses(binary,expected) {
   }
   throw new Error('主 Codex App 尚未退出，请保存任务并完全退出后重试；本次没有切换配置');
 }
-module.exports = { discoverApp, appExecutable, launchEnvironment, launchApp, launchArguments, isMainProcess, mainProcesses, closeMainProcesses };
+module.exports = { discoverApp, appExecutable, bundledCLI, launchEnvironment, launchApp, launchArguments, isMainProcess, mainProcesses, closeMainProcesses };

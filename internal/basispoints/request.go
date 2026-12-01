@@ -51,6 +51,8 @@ type Bridge struct {
 	replay           *ReplayCache
 	scope            string
 	toolImages       map[string]bool
+	webSearch        bool
+	parallel         bool
 }
 
 func decode(raw []byte, target any) error {
@@ -127,6 +129,14 @@ func Prepare(raw []byte, opts Options) (*Prepared, error) {
 		return nil, err
 	}
 	b.structured = structured
+	b.parallel = opts.ParallelToolCalls
+	if value, exists := source["parallel_tool_calls"]; exists && value != nil {
+		parallel, ok := value.(bool)
+		if !ok {
+			return nil, prepareErr(CategoryRequestShape, "parallel_tool_calls must be a boolean")
+		}
+		b.parallel = parallel
+	}
 
 	choice := source["tool_choice"]
 	switch v := choice.(type) {
@@ -179,7 +189,7 @@ func Prepare(raw []byte, opts Options) (*Prepared, error) {
 	if instructions := text(source["instructions"]); strings.TrimSpace(instructions) != "" {
 		prologue = append(prologue, message("developer", instructions))
 	}
-	prologue = append(prologue, message("developer", b.protocolPrompt(catalog, opts.ParallelToolCalls)))
+	prologue = append(prologue, message("developer", b.protocolPrompt(catalog, b.parallel)))
 
 	cacheKey := text(source["prompt_cache_key"])
 	conversation := cacheKey
@@ -255,10 +265,15 @@ func (b *Bridge) protocolPrompt(catalog []any, parallel bool) string {
 			sb.WriteString("Call one client tool at a time. ")
 		}
 		sb.WriteString("After receiving a tool result continue the task; do not repeat completed calls. Tool results replayed under " + TransportTool + " are the named client tool's results. ")
-		sb.WriteString("When a tool is needed, emit its call in this response instead of only announcing it. Do not call other native tools and do not claim that shell, filesystem or workspace access is unavailable when a suitable catalog tool exists. ")
+		sb.WriteString("When a client tool is needed, emit its call in this response instead of only announcing it. Do not call other native tools except explicitly enabled web search. Do not claim that shell, filesystem or workspace access is unavailable when a suitable catalog tool exists. ")
 		sb.WriteString("If no tool is needed, answer as assistant text. Client tool catalog:\n")
 		sb.WriteString(describeCatalog(catalog))
 		sb.WriteString("\nEnd of catalog. Invoke native " + TransportTool + " for client tools. FUNCTION uses a JSON envelope in code. CUSTOM uses the exact " + CustomMarker + "CATALOG_NAME summary marker and raw input in code. No Office code is executed by the bridge.")
+	}
+	if b.webSearch {
+		sb.WriteString("\nLive web search is enabled. Use the native server-executed web_search tool directly for internet searches and source retrieval; never wrap it in run_officejs or invent a client search function. Preserve source URLs and citations. Local file and code searches still use declared client tools. Host workbook and connector tools remain unavailable.")
+	} else {
+		sb.WriteString("\nNative web search is disabled for this request. Do not use the host web search tool or claim to have searched the internet.")
 	}
 	if len(b.unsupportedTools) > 0 {
 		kinds := make([]string, 0, len(b.unsupportedTools))

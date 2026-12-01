@@ -151,10 +151,16 @@ func (b *Bridge) transform(reader io.Reader, writer io.Writer) error {
 		if kind == "" {
 			kind = event
 		}
+		if strings.HasPrefix(kind, "response.web_search_call.") && !b.webSearch {
+			return fmt.Errorf("Basispoints returned web search without client permission")
+		}
 		if isToolEvent(kind) {
 			return nil
 		}
 		item, _ := payload["item"].(object)
+		if text(item["type"]) == "web_search_call" && !b.webSearch {
+			return fmt.Errorf("Basispoints returned web search without client permission")
+		}
 		if b.structured != nil && isStructuredMessageEvent(kind, item) {
 			return nil
 		}
@@ -214,6 +220,9 @@ func (b *Bridge) transform(reader io.Reader, writer io.Writer) error {
 				filtered := make([]any, 0, len(output))
 				for _, raw := range output {
 					item, _ := raw.(object)
+					if text(item["type"]) == "web_search_call" && !b.webSearch {
+						return fmt.Errorf("Basispoints returned web search without client permission")
+					}
 					if !isTool(item) && (b.structured == nil || text(item["type"]) != "message") {
 						filtered = append(filtered, raw)
 					}

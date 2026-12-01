@@ -1,7 +1,9 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -33,6 +35,50 @@ func TestNormalizeAndAllowlist(t *testing.T) {
 	cfg.APIKey = "k"
 	if err := cfg.Normalize(); err != nil || cfg.RoutePolicy != PolicyCodexOnly {
 		t.Fatalf("normalize: %v policy=%s", err, cfg.RoutePolicy)
+	}
+}
+
+func TestDesktopBPS62DefaultMigration(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		desktop bool
+		models  []string
+		env     string
+		want    []string
+	}{
+		{"legacy desktop", true, []string{"gpt-5.6-sol", "gpt-6-astra"}, "", DefaultBPSModels},
+		{"reordered legacy", true, []string{" GPT-6-Astra ", "gpt-5.6-sol"}, "", DefaultBPSModels},
+		{"custom desktop", true, []string{"gpt-6-astra"}, "", []string{"gpt-6-astra"}},
+		{"wildcard", true, []string{"*"}, "", []string{"*"}},
+		{"server unchanged", false, []string{"gpt-5.6-sol", "gpt-6-astra"}, "", []string{"gpt-5.6-sol", "gpt-6-astra"}},
+		{"environment override", true, []string{"gpt-5.6-sol", "gpt-6-astra"}, "gpt-6-astra", []string{"gpt-6-astra"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GPTBRIDGE_BPS_MODELS", tc.env)
+			cfg := Default()
+			cfg.DesktopMode, cfg.APIKey, cfg.BPSModels = tc.desktop, "fixture-local-key", tc.models
+			path := filepath.Join(t.TempDir(), "config.json")
+			if err := cfg.Save(path); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.ReadFile(path)
+			loaded, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(loaded.BPSModels, tc.want) {
+				t.Fatalf("models = %v, want %v", loaded.BPSModels, tc.want)
+			}
+			after, _ := os.ReadFile(path)
+			if string(before) != string(after) {
+				t.Fatal("loading rewrote the user's config")
+			}
+		})
+	}
+	for _, model := range []string{"gpt-6.2-astra", "gpt-6.2-sol"} {
+		if !Default().BPSModelAllowed(model) {
+			t.Fatalf("default excludes %s", model)
+		}
 	}
 }
 

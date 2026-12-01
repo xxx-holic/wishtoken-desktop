@@ -201,6 +201,18 @@ func (b *Bridge) collectTools(value any, namespace string) ([]any, error) {
 			catalog = append(catalog, entries...)
 			continue
 		}
+		if isWebSearch(kind) {
+			live, supported := webSearchMode(item)
+			if !supported {
+				return nil, prepareErr(CategoryToolCatalog, "BPS supports default live web_search only; custom search filters, location and context constraints cannot be preserved")
+			}
+			if live {
+				b.webSearch = true
+			} else {
+				b.unsupportedTools[strings.ToLower(kind)] = true
+			}
+			continue
+		}
 		if isHostedTool(kind) {
 			b.unsupportedTools[strings.ToLower(kind)] = true
 			continue
@@ -731,6 +743,19 @@ func (b *Bridge) translateResponse(response object) error {
 		return nil
 	}
 	output, _ := response["output"].([]any)
+	clientCalls := 0
+	for _, raw := range output {
+		item, _ := raw.(object)
+		if isTool(item) {
+			clientCalls++
+		}
+		if text(item["type"]) == "web_search_call" && !b.webSearch {
+			return fmt.Errorf("Basispoints returned web search without client permission")
+		}
+	}
+	if !b.parallel && clientCalls > 1 {
+		return fmt.Errorf("Basispoints returned parallel client calls for a serial request")
+	}
 	for i, raw := range output {
 		item, _ := raw.(object)
 		if isTool(item) {
@@ -742,7 +767,7 @@ func (b *Bridge) translateResponse(response object) error {
 		}
 	}
 	response["reasoning"] = object{"effort": b.Effort}
-	response["parallel_tool_calls"] = false
+	response["parallel_tool_calls"] = b.parallel
 	return nil
 }
 

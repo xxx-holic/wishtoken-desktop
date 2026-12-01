@@ -156,7 +156,38 @@ func PrismURL(value string) (string, error) {
 }
 
 // Catalog returns the route-compatible native Codex model manifest.
-func Catalog() []byte { return append([]byte(nil), modelCatalog...) }
+func Catalog() []byte {
+	var manifest struct {
+		Models []map[string]any `json:"models"`
+	}
+	_ = json.Unmarshal(modelCatalog, &manifest)
+	for _, model := range manifest.Models {
+		// The observed BPS hosted search contract supports text sources only.
+		model["web_search_tool_type"] = "text"
+	}
+	// Reuse the existing Codex tool contract, not model aliases. The selected
+	// 6.2 ID is preserved in configuration and in every upstream request.
+	for _, spec := range []struct{ id, label, template string }{
+		{"gpt-6.2-astra", "GPT-6.2 Astra", "gpt-6-astra"},
+		{"gpt-6.2-sol", "GPT-6.2 Sol", "gpt-5.6-sol"},
+	} {
+		for _, template := range manifest.Models {
+			if template["slug"] != spec.template {
+				continue
+			}
+			model := make(map[string]any, len(template))
+			for key, value := range template {
+				model[key] = value
+			}
+			model["slug"], model["display_name"] = spec.id, spec.label
+			model["description"] = "BPS channel; low, medium, high and xhigh reasoning. Availability depends on the account and upstream capacity."
+			manifest.Models = append(manifest.Models, model)
+			break
+		}
+	}
+	raw, _ := json.Marshal(manifest)
+	return raw
+}
 
 func ChannelCatalog(channel string) []byte {
 	if channel == "fenjue" {
@@ -418,6 +449,9 @@ http_headers = { "X-GPTBridge-Account" = %s, "X-GPTBridge-Channel" = %s }
 		if o.Channel == "work" || o.Channel == "fenjue" {
 			data = strings.ReplaceAll(data, "request_max_retries = 2", "request_max_retries = 0")
 			data = strings.ReplaceAll(data, "stream_max_retries = 2", "stream_max_retries = 0")
+		}
+		if o.Channel == "bps" {
+			data = strings.Replace(data, `web_search = "disabled"`, `web_search = "live"`, 1)
 		}
 		if o.Speed == "fast" {
 			data += "\n[desktop]\ndefault-service-tier = \"priority\"\n"
