@@ -10,7 +10,11 @@ Select BPS or native Codex explicitly (BPS by default). Sessions remain pinned t
 
 Account credentials stay in the local data directory. There is no telemetry, embedded account, invitation credential, or automatic upload to WishToken. Optional business and release links open in your browser.
 
-Current preview: `0.9.0-fenjue-preview.2`. See [Releases](https://github.com/xxx-holic/wishtoken-desktop/releases) for platform downloads and validation status. Fenjue adds separate device authorization, linked ChatGPT subscription checks and an explicit Responses route with tools/images. Original candy (21), animated pelican, PNG reading and actual Codex CLI file operations were observed. A degraded-native / passing-Fenjue comparison is still absent. See [Fenjue setup and verification](docs/FENJUE_PREVIEW.md).
+Current preview: **`0.9.0-fenjue-preview.6`**. See the [versioned release](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.6) for platform packages, checksums and validation status. This version adds signed, installation-bound Fenjue feature licenses and clearer BPS reauthorization with paused-state preservation and explicit original-candy preparation.
+
+**Windows x64: [Installer EXE](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.6/WishToken-Desktop-0.9.0-fenjue-preview.6-win-x64.exe) · [Portable ZIP](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.6/WishToken-Desktop-0.9.0-fenjue-preview.6-win-x64.zip)**. Extract the entire ZIP and run `WishToken Desktop.exe`, keeping its resource files alongside it.
+
+Fenjue requires a [feature license](docs/FEATURE_LICENSE.md) before its separate login and subscription binding. BPS and native Codex do not require that feature code. See [Fenjue setup](docs/FENJUE_PREVIEW.md), the [BPS-to-native workflow](docs/BPS_NATIVE_PREVIEW.md), and the [observed BPS case and its limits](docs/BPS_OBSERVED_CASE.md). No fixed cooldown interval or permanent quality improvement is guaranteed.
 
 Preview.5 adds protocol-first child account import: paste one `email----password----TOTP seed` per line and explicitly choose Codex or BPS authorization. Accounts use separate HTTP sessions, multiple workspaces require a selection, and saved records can be selected immediately. Passwords and seeds are transient and never written to the account store. Browser automation remains an explicit fallback; JSON import is unchanged. See [authorization and verification](docs/BPS_TRANSPORT.md).
 
