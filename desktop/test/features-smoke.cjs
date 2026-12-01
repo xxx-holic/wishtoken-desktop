@@ -18,6 +18,12 @@ const root = path.resolve(__dirname, '../..');
   const page=await client.firstWindow();page.on('pageerror',e=>errors.push(e.message));
   await expect(page.locator('#service-label')).toHaveText('本地服务运行中');
   await expect(page.locator('#channel')).toHaveValue('bps');
+  for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol']) {
+   await page.locator('#model').selectOption(model);
+   await expect(page.locator('#model')).toHaveValue(model);
+  }
+  await expect(page.locator('[data-effort="max"]')).toBeDisabled();
+  await expect(page.locator('[data-effort="ultra"]')).toBeDisabled();
   await page.locator('#channel').selectOption('codex');
   await expect(page.locator('#model option')).toHaveCount(5);
   await page.locator('#model').selectOption('gpt-5.6-terra');

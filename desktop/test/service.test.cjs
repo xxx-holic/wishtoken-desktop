@@ -27,7 +27,7 @@ test('binding proxy uses the selected private account and never a different acco
 test('real sidecar lifecycle, authenticated reuse, strict routing and isolated profile', async t => {
   await fs.access(binary);
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'gptbridge-desktop-test-'));
-  const config = { listen: `127.0.0.1:${await freePort()}`, api_key: 'test-only-local-key', desktop_mode: true, auto_refresh: false, usage_probe: false };
+  const config = { listen: `127.0.0.1:${await freePort()}`, api_key: 'test-only-local-key', desktop_mode: true, auto_refresh: false, usage_probe: false, bps_models: ['gpt-5.6-sol', 'gpt-6-astra'] };
   await fs.writeFile(path.join(home, 'config.json'), JSON.stringify(config));
   const service = new BridgeService({ home, binary });
   t.after(async () => { await service.stop(); await fs.rm(home, { recursive: true, force: true }); });
@@ -49,6 +49,14 @@ test('real sidecar lifecycle, authenticated reuse, strict routing and isolated p
   assert.ok(prepared.home.startsWith(path.join(home, 'codex-instances')));
   const profile = await fs.readFile(path.join(prepared.home, 'config.toml'), 'utf8');
   assert.ok(profile.includes(imported.ids[0])); assert.ok(!profile.includes(config.api_key));
+  const available = await service.request('/api/models');
+  for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol']) {
+    assert.ok(available.bps_models.includes(model), 'legacy install must expose ' + model);
+    const next = await service.request('/api/codex/launch', 'POST', {...request, channel: 'bps', model});
+    assert.match(await fs.readFile(path.join(next.home, 'config.toml'), 'utf8'), new RegExp('model = "' + model.replaceAll('.', '\\.') + '"'));
+    const catalog = JSON.parse(await fs.readFile(path.join(next.home, 'models.json'), 'utf8'));
+    assert.ok(catalog.models.some(m => m.slug === model));
+  }
   const other = await service.request('/api/codex/launch', 'POST', { ...request, account_id: imported.ids[1] });
   assert.notEqual(other.home, prepared.home);
   const appProfile = await service.request('/api/codex/launch', 'POST', { ...request, target: 'app', directory: '' });

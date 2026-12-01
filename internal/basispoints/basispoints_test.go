@@ -235,7 +235,8 @@ func TestRouteDecisions(t *testing.T) {
 		reason string
 	}{
 		{object{"input": "x", "tools": []any{object{"type": "web_search", "external_web_access": false}}}, ""},
-		{object{"input": "x", "tools": []any{object{"type": "web_search", "external_web_access": true}}}, RouteWebSearch},
+		{object{"input": "x", "tools": []any{object{"type": "web_search", "external_web_access": true}}}, ""},
+		{object{"input": "x", "tools": []any{object{"type": "web_search", "filters": object{"allowed_domains": []any{"example.test"}}}}}, RouteWebSearch},
 		{object{"input": "x", "tools": []any{object{"type": "image_generation"}}}, RouteImageGeneration},
 		{object{"input": "x", "tool_choice": "required"}, RouteToolChoice},
 		{object{"input": "x", "previous_response_id": "r"}, RouteHistory},
@@ -250,7 +251,7 @@ func TestRouteDecisions(t *testing.T) {
 	}
 	body := object{"tools": []any{weatherTool(), object{"type": "web_search"}, object{"type": "mcp", "server_label": "x"}}, "tool_choice": object{"type": "web_search"}}
 	removed := StripHostedTools(body)
-	if len(removed) != 2 || len(body["tools"].([]any)) != 1 || body["tool_choice"] != "auto" {
+	if len(removed) != 1 || len(body["tools"].([]any)) != 2 || body["tool_choice"].(object)["type"] != "web_search" {
 		t.Fatalf("strip: removed=%v body=%v", removed, body)
 	}
 }

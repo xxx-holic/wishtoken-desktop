@@ -5,7 +5,7 @@ const os = require('node:os');
 const { createHash, createHmac, randomUUID } = require('node:crypto');
 
 const FILES = ['config.toml', 'auth.json', 'wishtoken-models.json', 'bridge-identity.json'];
-const MANAGED = ['model_provider', 'model', 'model_reasoning_effort', 'service_tier', 'model_catalog_json', 'model_context_window', 'model_auto_compact_token_limit', 'cli_auth_credentials_store', 'openai_base_url'];
+const MANAGED = ['model_provider', 'model', 'model_reasoning_effort', 'service_tier', 'model_catalog_json', 'model_context_window', 'model_auto_compact_token_limit', 'cli_auth_credentials_store', 'openai_base_url', 'web_search'];
 // Codex compresses ChatGPT-auth request bodies with zstd by default. The local
 // bridge accepts identity and gzip only, so the managed config disables it and
 // restore puts the user's original feature value back.
@@ -138,6 +138,14 @@ function mergeConfig(original, prepared, home, key, accountID, channel) {
   if (['ollama','lmstudio','amazon-bedrock','amazon-bedrock-runtime'].includes(provider)) throw new Error('当前主应用使用其他内置供应商，请先切回 OpenAI 或选择独立实例；原配置未修改');
   if (root.some(s => s.key === 'model_providers') || parsed.statements.some(s => s.section.length === 0 && /^\s*model_providers\./.test(s.body || ''))) throw new Error('请先将内联供应商配置改为标准 TOML 表，原配置未修改');
   const values = Object.fromEntries(source.statements.filter(s => !s.section.length && MANAGED.includes(s.key)).map(s => [s.key, s.value.trim()]));
+  if (channel === 'bps') values.web_search ??= '"live"';
+  else {
+    // Only BPS opts into the new search path. Other channels retain the
+    // effective main-app preference instead of inheriting a profile default.
+    const priorSearch = parsed.statements.find(s => profile && sameSection(s.section, ['profiles', profile]) && s.key === 'web_search') || root.find(s => s.key === 'web_search');
+    if (priorSearch) values.web_search = priorSearch.value.trim();
+    else delete values.web_search;
+  }
   Object.assign(values, {model_provider:JSON.stringify(provider), model_catalog_json:JSON.stringify(path.join(home,'wishtoken-models.json')), cli_auth_credentials_store:'"file"'});
   if (provider === 'openai') {
     const base = source.statements.find(s => s.section[0] === 'model_providers' && s.section[1] === 'gptbridge' && s.key === 'base_url');
