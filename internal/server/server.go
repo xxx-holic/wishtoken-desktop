@@ -190,7 +190,12 @@ func (s *Server) hostGuard(next http.Handler) http.Handler {
 
 func (s *Server) apiAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		key := s.Config().APIKey
+		cfg := s.Config()
+		if cfg.LocalAPI.APIKey != "" && presentsKey(r, cfg.LocalAPI.APIKey) {
+			s.serveLocalAPI(next, w, r, cfg.LocalAPI)
+			return
+		}
+		key := cfg.APIKey
 		if key != "" && !presentsKey(r, key) {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			writeError(w, r, http.StatusUnauthorized, "invalid_api_key", "authentication_error", "缺少或错误的 API Key。 / Missing or invalid API key.")
@@ -215,6 +220,10 @@ func presentsKey(r *http.Request, key string) bool {
 func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := s.Config()
+		if cfg.LocalAPI.APIKey != "" && presentsKey(r, cfg.LocalAPI.APIKey) {
+			writeError(w, r, http.StatusForbidden, "model_key_not_admin", "permission_error", "Model API keys cannot access management endpoints")
+			return
+		}
 		remoteHost, _, _ := net.SplitHostPort(r.RemoteAddr)
 		fromLoopback := config.IsLoopback(remoteHost)
 		if cfg.DesktopMode && !presentsKey(r, cfg.APIKey) {
@@ -411,7 +420,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stream := wantsStream(body, true)
-	res, rerr := s.Router.Responses(r.Context(), &router.Request{Raw: raw, Body: body, Headers: r.Header, Client: clientKind(r)})
+	res, rerr := s.Router.Responses(r.Context(), &router.Request{Raw: raw, Body: body, Headers: r.Header, Client: clientKind(r), AccountScope: localAPIScope(r)})
 	if rerr != nil {
 		writeRouterError(w, r, rerr)
 		return
@@ -454,7 +463,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, _ := json.Marshal(converted)
-	res, rerr := s.Router.Responses(r.Context(), &router.Request{Raw: raw, Body: converted, Headers: r.Header, Client: "chat:" + clientKind(r)})
+	res, rerr := s.Router.Responses(r.Context(), &router.Request{Raw: raw, Body: converted, Headers: r.Header, Client: "chat:" + clientKind(r), AccountScope: localAPIScope(r)})
 	if rerr != nil {
 		writeRouterError(w, r, rerr)
 		return
@@ -506,7 +515,7 @@ func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, _ := json.Marshal(converted)
-	res, rerr := s.Router.Responses(r.Context(), &router.Request{Raw: raw, Body: converted, Headers: r.Header, Client: "anthropic:" + clientKind(r)})
+	res, rerr := s.Router.Responses(r.Context(), &router.Request{Raw: raw, Body: converted, Headers: r.Header, Client: "anthropic:" + clientKind(r), AccountScope: localAPIScope(r)})
 	if rerr != nil {
 		writeRouterError(w, r, rerr)
 		return
@@ -550,6 +559,10 @@ func (s *Server) handleCountTokens(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, r, http.StatusMethodNotAllowed, "method_not_allowed", "invalid_request_error", "use GET")
+		return
+	}
+	if localAPIScope(r) != nil {
+		s.localAPIModels(w, r)
 		return
 	}
 	// Codex clients ask for the manifest with ?client_version=; proxy the

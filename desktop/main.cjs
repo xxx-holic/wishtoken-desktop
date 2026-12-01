@@ -1,4 +1,5 @@
 'use strict';
+const localAPI = require('./lib/local-api.cjs');
 const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, clipboard, nativeTheme, net } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -103,8 +104,49 @@ async function handle(method, input) {
     case 'updateSkip': return updates.defer(true);
     case 'updateSettings': return updates.settings(input);
     case 'snapshot': {
-      const [status, accounts, codex, models, settings, feature] = await Promise.all(['/api/status', '/api/accounts', '/api/codex/launch', '/api/models', '/api/settings', '/api/features/fenjue/license'].map(route => service.request(route)));
-      return { status, features:{fenjue:feature}, accounts: accounts.accounts, codex: { ...codex, app: codexApp, main_app: mainProfile.status(dataHome, primaryHome) }, models, settings: { proxy_url: settings.proxy_url, bps_transport: settings.bps_transport, auto_refresh: settings.auto_refresh, usage_probe: settings.usage_probe }, preferences: prefs, platform: process.platform, version: app.getVersion() };
+      const [status, accounts, codex, models, settings, feature, local_api] = await Promise.all(['/api/status', '/api/accounts', '/api/codex/launch', '/api/models', '/api/settings', '/api/features/fenjue/license','/api/local-api'].map(route => service.request(route)));
+      return { status, local_api, features:{fenjue:feature}, accounts: accounts.accounts, codex: { ...codex, app: codexApp, main_app: mainProfile.status(dataHome, primaryHome) }, models, settings: { proxy_url: settings.proxy_url, bps_transport: settings.bps_transport, auto_refresh: settings.auto_refresh, usage_probe: settings.usage_probe }, preferences: prefs, platform: process.platform, version: app.getVersion() };
+    }
+    case 'localAPISettings': return service.request('/api/local-api','PUT',localAPI.cleanSettings(input));
+    case 'localAPICopy': {
+      if (!['url','key'].includes(input)) throw new Error('复制目标无效');
+      const value = input==='url' ? (await service.request('/api/local-api')).base_url : (await service.request('/api/local-api/credentials')).api_key;
+      clipboard.writeText(value); return true;
+    }
+    case 'localAPIRotate': {
+      const choice=await dialog.showMessageBox(window,{type:'question',title:'重置本地 API Key',message:'旧 Key 会立即失效，已打开的 API 客户端需要重新接入。',buttons:['取消','重置 Key'],defaultId:0,cancelId:0});
+      if(choice.response!==1)return {cancelled:true};
+      return service.request('/api/local-api/rotate-key','POST',{});
+    }
+    case 'localAPICheck': return localAPI.check(await service.request('/api/local-api/credentials'));
+    case 'localAPILaunch': {
+      if(switchingApp) throw new Error('正在切换 Codex，请等待完成');
+      const options=localAPI.cleanLaunch(input); switchingApp=true;
+      try {
+        let processes=[];
+        if(options.target==='app') {
+          codexApp=await appRuntime.discoverApp(prefs.app_path);
+          if(!codexApp.installed)throw new Error(codexApp.error);
+          if(options.app_mode==='main') {
+            processes=await appRuntime.mainProcesses(codexApp.binary);
+            if(processes.length && !(await confirmMainRestart(false)))return {cancelled:true};
+          }
+        }
+        const result=await service.request('/api/local-api/launch','POST',{...options,prepare_only:options.target==='app'},25000);
+        if(options.target==='app') {
+          const {api_key:key}=await service.request('/api/local-api/credentials');
+          if(options.app_mode==='main') {
+            const projectionInput={dataHome,home:primaryHome,profileHome:result.home,key,accountID:options.account_id,channel:'bps',apiService:true};
+            mainProfile.prepare(projectionInput);
+            await appRuntime.closeMainProcesses(codexApp.binary,processes);
+            const projection=mainProfile.apply(mainProfile.prepare(projectionInput));
+            try { Object.assign(result,await appRuntime.launchApp(codexApp.binary,primaryHome,key,path.join(dataHome,'config.json'),'main',true)); }
+            catch(error){projection.rollback();throw new Error('启动失败，已恢复切换前配置：'+safeError(error));}
+            Object.assign(result,{home:primaryHome,backup:projection.backup});
+          } else Object.assign(result,await appRuntime.launchApp(codexApp.binary,result.home,key,path.join(dataHome,'config.json'),'isolated',true));
+        }
+        return result;
+      } finally {switchingApp=false;}
     }
     case 'importFiles': {
       const result = await dialog.showOpenDialog(window, { title: '导入账号 JSON', properties: ['openFile', 'multiSelections'], filters: [{ name: '账号 JSON', extensions: ['json'] }] });

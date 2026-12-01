@@ -12,6 +12,7 @@ Available for Windows, macOS and Linux. Accounts are stored locally.
 
 - **Multiple accounts:** import account files or sign in, check quota, add notes and search.
 - **Quick switching:** switch the main Codex App account or launch a separate instance or CLI.
+- **Local API service:** add BPS accounts and connect Codex or other clients using a local URL and a separate API key.
 - **Explicit choices:** choose BPS, native Codex, or the Fenjue and Work preview channels. Failed requests do not silently switch channels.
 - **BPS models and search:** select GPT-6.2 Astra / Sol, use basic web search and Codex local file tools. See [channel capabilities](docs/BPS_TRANSPORT.md) for model and reasoning limits.
 - **Compare responses:** run the same prompt across channels and save the results.
@@ -21,7 +22,7 @@ Fenjue requires a separate [feature code](docs/FEATURE_LICENSE.md). BPS and nati
 
 ## Download and start
 
-**Preview.8: [Windows installer](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.8/WishToken-Desktop-0.9.0-fenjue-preview.8-win-x64.exe) · [Windows portable ZIP](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.8/WishToken-Desktop-0.9.0-fenjue-preview.8-win-x64.zip) · [All platforms](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.8)**
+**Preview.9: [Windows installer](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.9/WishToken-Desktop-0.9.0-fenjue-preview.9-win-x64.exe) · [Windows portable ZIP](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.9/WishToken-Desktop-0.9.0-fenjue-preview.9-win-x64.zip) · [All platforms](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.9)**
 
 1. Install WishToken Desktop and install Codex App or CLI separately.
 2. Import your account file or sign in from the client.
@@ -29,13 +30,13 @@ Fenjue requires a separate [feature code](docs/FEATURE_LICENSE.md). BPS and nati
 
 Extract the entire portable ZIP before running `WishToken Desktop.exe`. macOS packages support Apple Silicon and Intel; Linux packages include AppImage, deb and tar.gz.
 
-**Upgrading an older client:** Preview.7 and earlier need one manual installation of Preview.8. Later updates can be checked and downloaded inside the app. Windows supports confirmed restart and installation; Mac and non-AppImage Linux downloads require manual installation. See [updates](docs/UPDATES.md).
+**Upgrading an older client:** Preview.8 and later can check and download updates in the app. Preview.7 and earlier need one manual installation of the latest version first. Windows supports confirmed restart and installation; Mac and non-AppImage Linux downloads require manual installation. See [updates](docs/UPDATES.md).
 
 Packages are currently unsigned, and Mac packages are not notarized. See the [setup guide](docs/QUICKSTART.md), [Linux guide](docs/LINUX.md) and release notes for requirements and validation coverage.
 
 ## Documentation
 
-[BPS](docs/BPS_TRANSPORT.md) · [BPS to native](docs/BPS_NATIVE_PREVIEW.md) · [Fenjue](docs/FENJUE_PREVIEW.md) · [Work preview](docs/WORK_PREVIEW.md) · [Changelog](CHANGELOG.md)
+[Local API service](docs/LOCAL_API.md) · [BPS](docs/BPS_TRANSPORT.md) · [BPS to native](docs/BPS_NATIVE_PREVIEW.md) · [Fenjue](docs/FENJUE_PREVIEW.md) · [Work preview](docs/WORK_PREVIEW.md) · [Changelog](CHANGELOG.md)
 
 ## Development
 

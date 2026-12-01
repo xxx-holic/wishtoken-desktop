@@ -126,14 +126,14 @@ function restoreRequestCompression(text, original, profile) {
   }).join('\n').trim();
   return (body + (append.length ? '\n\n[features]\n' + FEATURE_FLAG + ' = ' + append[0] : '')).trim() + '\n';
 }
-function mergeConfig(original, prepared, home, key, accountID, channel) {
+function mergeConfig(original, prepared, home, key, accountID, channel, apiService = false) {
   const parsed = statements(original), source = statements(prepared);
   const root = parsed.statements.filter(s => s.section.length === 0 && s.key);
   const profileEntry = root.find(s => s.key === 'profile');
   const profile = profileEntry && scalar(profileEntry.value);
   if (profileEntry && !profile) throw new Error('无法安全识别当前配置 profile');
   const activeProvider = parsed.statements.find(s => profile && s.section.length === 2 && s.section[0] === 'profiles' && s.section[1] === profile && s.key === 'model_provider') || root.find(s => s.key === 'model_provider');
-  const provider = activeProvider ? scalar(activeProvider.value) : 'openai';
+  const provider = apiService ? 'wishtoken_local_api' : activeProvider ? scalar(activeProvider.value) : 'openai';
   if (!provider || !/^[A-Za-z0-9_-]{1,80}$/.test(provider)) throw new Error('当前供应商名称无法安全保留，原配置未修改');
   if (['ollama','lmstudio','amazon-bedrock','amazon-bedrock-runtime'].includes(provider)) throw new Error('当前主应用使用其他内置供应商，请先切回 OpenAI 或选择独立实例；原配置未修改');
   if (root.some(s => s.key === 'model_providers') || parsed.statements.some(s => s.section.length === 0 && /^\s*model_providers\./.test(s.body || ''))) throw new Error('请先将内联供应商配置改为标准 TOML 表，原配置未修改');
@@ -200,17 +200,17 @@ function status(dataHome, home) {
   if (path.resolve(state.home)!==path.resolve(home)) return { active:false, home };
   return {active:true,home,backup:state.backup,account_id:state.account_id,channel:state.channel};
 }
-function prepare({dataHome,home,profileHome,key,accountID,channel}) {
+function prepare({dataHome,home,profileHome,key,accountID,channel,apiService=false}) {
   home=path.resolve(home); profileHome=path.resolve(profileHome);
   if (home===profileHome) throw new Error('主应用和临时配置目录不能相同');
   const before=Object.fromEntries(FILES.map(name=>[name,read(path.join(home,name))]));
   const config=fs.readFileSync(path.join(profileHome,'config.toml'),'utf8');
-  const merged=mergeConfig(before['config.toml']?.toString('utf8') || '',config,home,key,accountID,channel);
+  const merged=mergeConfig(before['config.toml']?.toString('utf8') || '',config,home,key,accountID,channel,apiService);
   const auth=read(path.join(profileHome,'auth.json'));
-  const metadata=read(path.join(profileHome,'bridge-identity.json'));
-  if (!auth || !metadata) throw new Error('该账号缺少主应用身份信息，请重新导入有效的子号 JSON');
+  const metadata=apiService ? null : read(path.join(profileHome,'bridge-identity.json'));
+  if (!auth || (!apiService && !metadata)) throw new Error('该账号缺少主应用身份信息，请重新导入有效的子号 JSON');
   const after={'config.toml':Buffer.from(merged.text),'auth.json':auth,'bridge-identity.json':metadata,'wishtoken-models.json':fs.readFileSync(path.join(profileHome,'models.json'))};
-  return {dataHome,home,before,after,provider:merged.provider,accountID,channel};
+  return {dataHome,home,before,after,provider:merged.provider,accountID,channel,apiService};
 }
 function apply(plan) {
   const {dataHome,home,before,after}=plan;
@@ -229,7 +229,8 @@ function apply(plan) {
   const written=[];
   try {
     for(const name of FILES){atomic(path.join(home,name),after[name]);written.push(name);}
-    atomic(marker,Buffer.from(JSON.stringify({home,backup,account_id:plan.accountID,channel:plan.channel,hashes:Object.fromEntries(FILES.map(n=>[n,hash(after[n])]))},null,2)));
+    const extraProviders=[...new Set([...(prior?.extra_providers || []),...(prior?.api_service ? [prior.provider] : []),...(plan.apiService ? [plan.provider] : [])])];
+    atomic(marker,Buffer.from(JSON.stringify({home,backup,account_id:plan.accountID,channel:plan.channel,api_service:plan.apiService,provider:plan.provider,extra_providers:extraProviders,hashes:Object.fromEntries(FILES.map(n=>[n,hash(after[n])]))},null,2)));
   } catch(error) {
     for(const name of written.reverse()) if(hash(read(path.join(home,name)))===hash(after[name])) atomic(path.join(home,name),before[name]);
     throw new Error('主应用配置写入失败，已尝试回滚；备份位于 '+backup+'：'+error.message);
@@ -242,7 +243,8 @@ function apply(plan) {
 }
 // Restore only the keys and provider table WishToken manages, keeping projects,
 // plugins, MCP servers and other settings changed after the takeover.
-function restoreManagedConfig(original, current) {
+function restoreManagedConfig(original, current, managedProvider = '') {
+  const managedProviders=new Set(Array.isArray(managedProvider)?managedProvider:managedProvider?[managedProvider]:[]);
   const src=statements(original), dst=statements(current);
   const root=src.statements.filter(s=>s.section.length===0 && s.key);
   const providerEntry=root.find(s=>s.key==='model_provider');
@@ -252,7 +254,7 @@ function restoreManagedConfig(original, current) {
   const values=root.filter(s=>managed.has(s.key)).map(s=>({key:s.key,value:s.value.trim()}));
   const desktopTier=src.statements.find(s=>s.section.length===1 && s.section[0]==='desktop' && s.key==='default-service-tier');
   const providerLines=[];
-  if(provider) for(const s of src.statements){ if(s.section[0]==='model_providers' && s.section[1]===provider) providerLines.push(...src.lines.slice(s.start,s.end)); }
+  for(const s of src.statements){ if(s.section[0]==='model_providers' && ((provider && s.section[1]===provider) || managedProviders.has(s.section[1]))) providerLines.push(...src.lines.slice(s.start,s.end)); }
   const profileEntry=dst.statements.find(s=>s.section.length===0 && s.key==='profile');
   const profile=profileEntry && scalar(profileEntry.value);
   const originalProfileEntry=src.statements.find(s=>s.section.length===0 && s.key==='profile');
@@ -262,7 +264,7 @@ function restoreManagedConfig(original, current) {
   for(const s of dst.statements){
     const top=s.section.length===0;
     const activeProfile=profile && s.section.length===2 && s.section[0]==='profiles' && s.section[1]===profile;
-    const ownProvider=provider && s.section[0]==='model_providers' && s.section[1]===provider;
+    const ownProvider=s.section[0]==='model_providers' && ((provider && s.section[1]===provider) || managedProviders.has(s.section[1]));
     const tier=s.section.length===1 && s.section[0]==='desktop' && s.key==='default-service-tier';
     if(((top||activeProfile)&&s.key&&managed.has(s.key)) || ownProvider || tier) for(let i=s.start;i<s.end;i++)deleted.add(i);
   }
@@ -295,7 +297,7 @@ function restoreManaged(dataHome,home) {
   const saved=JSON.parse(fs.readFileSync(path.join(state.backup,'manifest.json'),'utf8'));
   const current=read(path.join(home,'config.toml'));
   if(!current) throw new Error('主应用 config.toml 不存在');
-  const merged=restoreManagedConfig(original.toString('utf8'),current.toString('utf8'));
+  const merged=restoreManagedConfig(original.toString('utf8'),current.toString('utf8'),state.extra_providers || (state.api_service ? state.provider : ''));
   const safety=path.join(dataHome,'main-app-backups','restore-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID());
   fs.mkdirSync(safety,{recursive:true,mode:0o700});
   const before=Object.fromEntries(FILES.map(name=>[name,read(path.join(home,name))]));
@@ -311,8 +313,8 @@ function restoreManaged(dataHome,home) {
     // backup when the current auth.json is WishToken's credential projection.
     const auth=read(path.join(home,'auth.json'));
     let projection=false;
-    try { const doc=JSON.parse(auth.toString()); projection=!doc.tokens && ('personal_access_token' in doc || 'OPENAI_API_KEY' in doc); } catch {}
-    if(projection && saved.files?.['auth.json']){ const value=read(path.join(state.backup,'auth.json')); if(value!==null){ atomic(path.join(home,'auth.json'),value); written.push('auth.json'); } }
+    try { const doc=JSON.parse(auth.toString()); projection=hash(auth)===state.hashes['auth.json'] && !doc.tokens && ('personal_access_token' in doc || 'OPENAI_API_KEY' in doc); } catch {}
+    if(projection){ const value=saved.files?.['auth.json'] ? read(path.join(state.backup,'auth.json')) : null; atomic(path.join(home,'auth.json'),value); written.push('auth.json'); }
     atomic(marker,null);
   } catch(error) {
     for(const name of written.reverse()) atomic(path.join(home,name),before[name]);

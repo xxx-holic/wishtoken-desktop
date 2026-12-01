@@ -1,0 +1,23 @@
+.local-api-layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr); gap:24px; align-items:start; }
+.local-api-layout h2 { font-size:17px; }
+.local-api-layout h3 { font-size:14px; margin:0; }
+.local-api-layout .small { color:var(--text); opacity:.8; line-height:1.7; font-size:12px; }
+.local-api-copy { display:flex; gap:8px; align-items:center; }
+.local-api-copy input { min-width:0; font-family:Consolas,monospace; font-size:12px; }
+.local-api-copy button { flex-shrink:0; }
+.local-api-layout .secondary { background:var(--surface); color:var(--text); border-color:var(--line); }
+.local-api-layout .secondary:hover:not(:disabled) { background:var(--soft); border-color:var(--muted); }
+.local-api-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:20px; }
+.local-api-members-heading { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-top:28px; padding-top:22px; border-top:1px solid var(--line); }
+.local-api-members { margin:16px 0; max-height:320px; overflow:auto; scrollbar-color:var(--muted) var(--soft); }
+.local-api-member { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); cursor:pointer; }
+.local-api-member input { width:17px; height:17px; accent-color:var(--accent); flex-shrink:0; }
+.local-api-member span { min-width:0; overflow-wrap:anywhere; font-size:13px; }
+.local-api-member small { display:block; margin-top:5px; color:var(--muted); font-size:11px; }
+.local-api-layout input:focus-visible,.local-api-layout select:focus-visible,.local-api-layout button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.local-api-layout ::selection { background:var(--accent-soft); color:var(--text); }
+.local-api-launch>.primary { margin-top:22px; }
+.local-api-client-help { border-top:1px solid var(--line); margin-top:22px; padding-top:16px; font-size:12px; }
+.local-api-client-help summary { cursor:pointer; }
+.local-api-client-help p { margin-top:12px; }
+@media(max-width:1050px) { .local-api-layout { grid-template-columns:1fr; } }

@@ -96,6 +96,9 @@ type PickOptions struct {
 	Model string
 	// Exclude lists account ids already tried for this request.
 	Exclude map[string]bool
+	// AllowedAccounts is an explicit service membership snapshot. nil means
+	// unrestricted; a non-nil empty map admits nobody.
+	AllowedAccounts map[string]bool
 }
 
 // Pick returns a copy of the chosen account with a fresh access token.
@@ -139,6 +142,9 @@ func (p *Pool) candidates(opts PickOptions) []account.Account {
 	defer p.mu.Unlock()
 	usable := make([]account.Account, 0, len(all))
 	for _, acc := range all {
+		if opts.AllowedAccounts != nil && !opts.AllowedAccounts[acc.ID] {
+			continue
+		}
 		if (acc.Provider == "fenjue") != (opts.Route == "fenjue") {
 			continue
 		}

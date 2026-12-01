@@ -151,21 +151,45 @@ func Prepare(raw []byte, opts Options) (*Prepared, error) {
 
 	var catalog []any
 	if text(choice) != "none" {
-		catalog, err = b.collectTools(source["tools"], "")
-		if err != nil {
-			return nil, err
+		positions := make(map[string]int)
+		mergeSnapshot := func(value any) error {
+			// A tool may be updated between turns. Check ambiguity within this
+			// declaration only, then replace the older contract by exact name.
+			collector := &Bridge{tools: make(map[string]toolInfo), unsupportedTools: b.unsupportedTools, webSearch: b.webSearch}
+			entries, err := collector.collectTools(value, "")
+			if err != nil {
+				return err
+			}
+			b.webSearch = collector.webSearch
+			for name, info := range collector.tools {
+				b.tools[name] = info
+			}
+			for _, raw := range entries {
+				entry := raw.(object)
+				name := text(entry["name"])
+				if index, exists := positions[name]; exists {
+					catalog[index] = entry
+				} else {
+					positions[name] = len(catalog)
+					catalog = append(catalog, entry)
+				}
+			}
+			return nil
 		}
 		if input, ok := source["input"].([]any); ok {
 			for _, raw := range input {
 				item, _ := raw.(object)
 				if text(item["type"]) == "additional_tools" {
-					additional, err := b.collectTools(item["tools"], "")
-					if err != nil {
+					if err := mergeSnapshot(item["tools"]); err != nil {
 						return nil, err
 					}
-					catalog = append(catalog, additional...)
 				}
 			}
+		}
+		// Top-level tools describe this request, so they take precedence over
+		// any historical additions. Old calls/results remain in the history.
+		if err := mergeSnapshot(source["tools"]); err != nil {
+			return nil, err
 		}
 	}
 

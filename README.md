@@ -12,6 +12,7 @@
 
 - **管理多个账号**：导入账号文件或登录授权，查看额度、添加备注、快速查找。
 - **一键切号**：切换 Codex App 账号，保留原有项目和对话；也可以启动独立实例或 CLI。
+- **本地 API 服务**：把 BPS 账号加入服务，用本地地址和独立 Key 连接 Codex 或其他客户端。
 - **自己选通道和模型**：支持 BPS、原生 Codex，以及焚诀和 Work 预览通道，失败时不会偷偷换通道。
 - **BPS 模型与搜索**：支持选择 GPT-6.2 Astra / Sol，使用基础网页搜索和 Codex 本地文件工具。各模型、推理档位的可用范围见 [通道说明](docs/BPS_TRANSPORT.md)。
 - **对比回答**：用相同题目比较不同通道的回答，保存和查看测试结果。
@@ -21,7 +22,7 @@
 
 ## 下载与使用
 
-**Preview.8：[Windows 安装包](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.8/WishToken-Desktop-0.9.0-fenjue-preview.8-win-x64.exe) · [Windows 便携版](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.8/WishToken-Desktop-0.9.0-fenjue-preview.8-win-x64.zip) · [全部平台](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.8)**
+**Preview.9：[Windows 安装包](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.9/WishToken-Desktop-0.9.0-fenjue-preview.9-win-x64.exe) · [Windows 便携版](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.9/WishToken-Desktop-0.9.0-fenjue-preview.9-win-x64.zip) · [全部平台](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.9)**
 
 1. 安装 WishToken Desktop，并另外安装 Codex App 或 CLI。
 2. 导入自己的账号文件，或在“授权登录”中完成登录。
@@ -29,13 +30,13 @@
 
 便携版请先完整解压，再运行 `WishToken Desktop.exe`。macOS 提供 Apple Silicon / Intel 两种包；Linux 提供 AppImage、deb 和 tar.gz。
 
-**从旧版升级**：Preview.7 及更早版本需要手动覆盖安装一次 Preview.8，此后可在客户端内检查和下载更新。Windows 支持确认后重启安装；Mac 和非 AppImage 的 Linux 包下载后仍需手动安装。详见 [更新说明](docs/UPDATES.md)。
+**从旧版升级**：Preview.8 起可在客户端内检查和下载更新；Preview.7 及更早版本需先手动覆盖安装一次最新版。Windows 支持确认后重启安装；Mac 和非 AppImage 的 Linux 包下载后仍需手动安装。详见 [更新说明](docs/UPDATES.md)。
 
 安装包目前未签名，Mac 也未公证。系统要求、安装步骤和各平台验证范围见 [使用说明](docs/QUICKSTART.md)、[Linux 说明](docs/LINUX.md) 和对应版本的发布说明。
 
 ## 常用文档
 
-[BPS 通道](docs/BPS_TRANSPORT.md) · [BPS → 原生](docs/BPS_NATIVE_PREVIEW.md) · [焚诀通道](docs/FENJUE_PREVIEW.md) · [Work 预览](docs/WORK_PREVIEW.md) · [更新记录](CHANGELOG.md)
+[本地 API 服务](docs/LOCAL_API.md) · [BPS 通道](docs/BPS_TRANSPORT.md) · [BPS → 原生](docs/BPS_NATIVE_PREVIEW.md) · [焚诀通道](docs/FENJUE_PREVIEW.md) · [Work 预览](docs/WORK_PREVIEW.md) · [更新记录](CHANGELOG.md)
 
 ## 开发与贡献
 

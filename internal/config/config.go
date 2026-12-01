@@ -32,6 +32,14 @@ const (
 // Availability and capacity remain upstream decisions for each request.
 var DefaultBPSModels = []string{"gpt-5.6-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol"}
 
+// LocalAPIConfig controls the opt-in BPS service. Its key never authorizes
+// management operations, and an empty member list admits no accounts.
+type LocalAPIConfig struct {
+	Enabled   bool     `json:"enabled"`
+	APIKey    string   `json:"api_key,omitempty"`
+	MemberIDs []string `json:"member_ids"`
+}
+
 // Config is the persisted bridge configuration.
 type Config struct {
 	// DesktopMode fixes BPS as the default, disables automatic fallback, and
@@ -44,7 +52,8 @@ type Config struct {
 	AllowRemote bool `json:"allow_remote"`
 	// APIKey, when set, is required as a Bearer token on /v1 endpoints and on
 	// the management API. Always required when AllowRemote is true.
-	APIKey string `json:"api_key,omitempty"`
+	APIKey   string         `json:"api_key,omitempty"`
+	LocalAPI LocalAPIConfig `json:"local_api"`
 	// ProxyURL is the default outbound proxy (http://, https://, socks5://).
 	ProxyURL string `json:"proxy_url,omitempty"`
 	// RoutePolicy is one of the Policy* constants.

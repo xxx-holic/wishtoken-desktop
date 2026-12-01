@@ -143,9 +143,9 @@ function renderHistory() {
   const entries = state.data?.codex.history || [];
   $('history-list').innerHTML = entries.length ? entries.map(record => {
     const account = accountByID(record.account_id);
-    const disabled = !account || account.disabled ? 'disabled' : '';
+    const disabled = record.api_service ? (!state.data?.local_api?.enabled ? 'disabled' : '') : !account || account.disabled ? 'disabled' : '';
     const basename = record.target === 'app' ? 'Codex App' : record.directory.split(/[\\/]/).filter(Boolean).at(-1) || record.directory;
-    return `<article class="history-row"><span class="icon-box">${icon('folder')}</span><div class="history-info"><strong>${esc(basename)}</strong><p title="${esc(record.directory)}">${record.target === 'app' ? record.app_mode === 'main' ? '主应用 · 原有项目与会话' : '独立实例 · 单独工作空间' : esc(record.directory)}</p><div class="history-meta"><span>${esc(account ? label(account) : '账号已移除')}</span><span>${channelLabel(record.channel)} · ${esc(record.model)} · ${esc(record.effort)}</span><span>${date(record.last_used)}</span></div></div><div class="history-actions"><button class="secondary" data-history="${esc(record.id)}" data-resume="false" ${disabled}>${record.target === 'app' ? '打开 App' : '新会话'}</button>${record.target === 'app' ? '' : `<button class="primary" data-history="${esc(record.id)}" data-resume="true" ${disabled}>继续会话${icon('arrow')}</button>`}</div></article>`;
+    return `<article class="history-row"><span class="icon-box">${icon('folder')}</span><div class="history-info"><strong>${esc(basename)}</strong><p title="${esc(record.directory)}">${record.target === 'app' ? record.app_mode === 'main' ? '主应用 · 原有项目与会话' : '独立实例 · 单独工作空间' : esc(record.directory)}</p><div class="history-meta"><span>${esc(record.api_service ? '本地 API · '+(account?label(account):record.account_id?'成员已移除':'账号池') : account ? label(account) : '账号已移除')}</span><span>${channelLabel(record.channel)} · ${esc(record.model)} · ${esc(record.effort)}</span><span>${date(record.last_used)}</span></div></div><div class="history-actions"><button class="secondary" data-history="${esc(record.id)}" data-resume="false" ${disabled}>${record.target === 'app' ? '打开 App' : '新会话'}</button>${record.target === 'app' ? '' : `<button class="primary" data-history="${esc(record.id)}" data-resume="true" ${disabled}>继续会话${icon('arrow')}</button>`}</div></article>`;
   }).join('') : empty('还没有最近项目', '选择账号和项目目录，首次启动后会保存在这里。');
 }
 const channelLabel = channel => ({codex:'原生 Codex',bps_native:'BPS → 原生',work:'ChatGPT Work',bps:'BPS',fenjue:'焚诀订阅'}[channel] || 'BPS');
@@ -216,6 +216,7 @@ async function refresh(quiet = false) {
   try {
     const data = await api.snapshot(); state.data = data; state.connected = true;
     if(typeof renderFeatureLicense==='function')renderFeatureLicense();
+    if(typeof renderLocalAPI==='function')renderLocalAPI();
     if (!state.initialized) { applyInitial(data); state.initialized = true; }
     if (!accountByID(state.selected)) state.selected = data.accounts.find(account => !account.disabled)?.id || '';
     $('connection-error').hidden = true; $('service-label').textContent = '本地服务运行中'; $('service-dot').classList.remove('danger-text');
@@ -238,10 +239,11 @@ function switchPage(page) {
   state.page = page;
   document.querySelectorAll('.page').forEach(element => element.hidden = element.id !== `page-${page}`);
   document.querySelectorAll('[data-page]').forEach(button => { const current = button.dataset.page === page; button.classList.toggle('active', current); if (current) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current'); });
-  $('page-title').textContent = { accounts: '账号管理', history: '最近项目', logs: '运行记录', settings: '设置', pelican: '测智对比', business: '商城与合作' }[page];
+  $('page-title').textContent = { accounts: '账号管理', history: '最近项目', localapi:'本地 API 服务', logs: '运行记录', settings: '设置', pelican: '测智对比', business: '商城与合作' }[page];
   $('refresh-all').hidden = page !== 'accounts'; $('import-files').hidden = page !== 'accounts';
   $('login-account').hidden = page !== 'accounts';
   if (page === 'history') renderHistory();
+  if (page === 'localapi') renderLocalAPI();
   if (page === 'logs') void loadLogs();
   if (page === 'pelican') void loadPelican();
   if (page === 'settings') void action('work-load',loadWork);
@@ -392,6 +394,9 @@ function launchOptions() {
   return options;
 }
 async function launch(resume = false, record) {
+  if(record?.api_service) {
+    return action('launch-api-history',async()=>{const result=await api.localAPILaunch({...record,resume});if(!result.cancelled){await refresh(true);toast('Codex 已通过本地 API 服务启动');}});
+  }
   await action('launch', async () => {
     const options = record ? { account_id: record.account_id, app_mode: record.app_mode || 'isolated', channel: record.channel || 'bps', speed:record.speed || 'standard', directory: record.directory, target: record.target || 'cli', model: record.model, effort: record.effort, context_window: record.context_window, compact_limit: record.compact_limit, resume } : { ...launchOptions(), resume };
     if(options.channel==='fenjue'&&state.data?.features?.fenjue?.unlocked!==true){openFeatureLicense();toast('请先解锁焚诀功能','info');return;}

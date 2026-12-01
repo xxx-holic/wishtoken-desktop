@@ -115,6 +115,8 @@ func (l *recordLog) list(limit int) []router.Record {
 func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	path := channelname.AdminPath(strings.TrimPrefix(r.URL.Path, "/api"))
 	switch {
+	case path == "/local-api" || strings.HasPrefix(path, "/local-api/"):
+		s.adminLocalAPI(w, r, strings.TrimPrefix(path, "/local-api"))
 	case path == "/features/fenjue/license":
 		s.adminFeatureLicense(w, r)
 	case strings.HasPrefix(path, "/bps-native/"):
@@ -585,7 +587,7 @@ func (s *Server) adminUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var merged map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &merged)
 	for k, v := range patch {
-		if k == "api_key_set" || k == "config_path" || k == "restart_required_fields" {
+		if k == "api_key_set" || k == "config_path" || k == "restart_required_fields" || k == "local_api" {
 			continue
 		}
 		merged[k] = v

@@ -230,6 +230,8 @@ func FenjueModels() []map[string]any {
 }
 
 type Options struct {
+	// APIService uses a standard API-key profile without ChatGPT identity.
+	APIService    bool
 	Home          string
 	BaseURL       string
 	APIKey        string
@@ -279,6 +281,12 @@ func Binary() (string, error) {
 
 // Prepare writes only GPTBridge's private CODEX_HOME; never ~/.codex.
 func Prepare(o Options) (Options, error) {
+	if o.APIService {
+		if o.Channel != "bps" || o.APIKey == "" {
+			return o, fmt.Errorf("local API profile requires BPS and a service key")
+		}
+		o.AccessToken, o.AuthAPIURL = "", ""
+	}
 	channel, channelErr := Channel(o.Channel)
 	if channelErr != nil {
 		return o, channelErr
@@ -362,6 +370,18 @@ func Prepare(o Options) (Options, error) {
 	// Identity is used only for App account/quota UI. Model requests retain the
 	// bridge env_key and pinned account/channel. Never share refresh-token ownership.
 	identity := o.Channel != "prism" && o.Channel != "fenjue" && o.AccessToken != "" && o.AuthAPIURL != ""
+	if o.APIService {
+		auth, _ := json.Marshal(map[string]string{"OPENAI_API_KEY": o.APIKey})
+		if err := os.WriteFile(filepath.Join(o.Home, "auth.json.tmp"), auth, 0600); err != nil {
+			return o, err
+		}
+		if err := os.Rename(filepath.Join(o.Home, "auth.json.tmp"), filepath.Join(o.Home, "auth.json")); err != nil {
+			return o, err
+		}
+		if err := os.Remove(filepath.Join(o.Home, "bridge-identity.json")); err != nil && !os.IsNotExist(err) {
+			return o, err
+		}
+	}
 	if identity {
 		auth, _ := json.Marshal(map[string]any{"OPENAI_API_KEY": nil, "personal_access_token": o.AccessToken})
 		if err := os.WriteFile(filepath.Join(o.Home, "auth.json.tmp"), auth, 0600); err != nil {
