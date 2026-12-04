@@ -127,13 +127,14 @@ function restoreRequestCompression(text, original, profile) {
   return (body + (append.length ? '\n\n[features]\n' + FEATURE_FLAG + ' = ' + append[0] : '')).trim() + '\n';
 }
 function mergeConfig(original, prepared, home, key, accountID, channel, apiService = false) {
+  const standalone = ['prism','fenjue'].includes(channel), sourceProvider = channel === 'prism' ? 'prism' : 'gptbridge';
   const parsed = statements(original), source = statements(prepared);
   const root = parsed.statements.filter(s => s.section.length === 0 && s.key);
   const profileEntry = root.find(s => s.key === 'profile');
   const profile = profileEntry && scalar(profileEntry.value);
   if (profileEntry && !profile) throw new Error('无法安全识别当前配置 profile');
   const activeProvider = parsed.statements.find(s => profile && s.section.length === 2 && s.section[0] === 'profiles' && s.section[1] === profile && s.key === 'model_provider') || root.find(s => s.key === 'model_provider');
-  const provider = apiService ? 'wishtoken_local_api' : activeProvider ? scalar(activeProvider.value) : 'openai';
+  const provider = apiService ? 'wishtoken_local_api' : standalone ? 'wishtoken_' + channel : activeProvider ? scalar(activeProvider.value) : 'openai';
   if (!provider || !/^[A-Za-z0-9_-]{1,80}$/.test(provider)) throw new Error('当前供应商名称无法安全保留，原配置未修改');
   if (['ollama','lmstudio','amazon-bedrock','amazon-bedrock-runtime'].includes(provider)) throw new Error('当前主应用使用其他内置供应商，请先切回 OpenAI 或选择独立实例；原配置未修改');
   if (root.some(s => s.key === 'model_providers') || parsed.statements.some(s => s.section.length === 0 && /^\s*model_providers\./.test(s.body || ''))) throw new Error('请先将内联供应商配置改为标准 TOML 表，原配置未修改');
@@ -175,7 +176,7 @@ function mergeConfig(original, prepared, home, key, accountID, channel, apiServi
   }).join('\n').trim();
   const providerLines = [];
   for (const item of source.statements) {
-    if (item.section[0] !== 'model_providers' || item.section[1] !== 'gptbridge') continue;
+    if (item.section[0] !== 'model_providers' || item.section[1] !== sourceProvider) continue;
     if (item.header) { providerLines.push('[model_providers.' + provider + item.section.slice(2).map(s => '.' + JSON.stringify(s)).join('') + ']'); continue; }
     if (item.key === 'env_key') providerLines.push('experimental_bearer_token = ' + JSON.stringify(key));
     else providerLines.push(...source.lines.slice(item.start,item.end));
@@ -201,16 +202,17 @@ function status(dataHome, home) {
   return {active:true,home,backup:state.backup,account_id:state.account_id,channel:state.channel};
 }
 function prepare({dataHome,home,profileHome,key,accountID,channel,apiService=false}) {
+  const standalone = ['prism','fenjue'].includes(channel);
   home=path.resolve(home); profileHome=path.resolve(profileHome);
   if (home===profileHome) throw new Error('主应用和临时配置目录不能相同');
   const before=Object.fromEntries(FILES.map(name=>[name,read(path.join(home,name))]));
   const config=fs.readFileSync(path.join(profileHome,'config.toml'),'utf8');
   const merged=mergeConfig(before['config.toml']?.toString('utf8') || '',config,home,key,accountID,channel,apiService);
-  const auth=read(path.join(profileHome,'auth.json'));
-  const metadata=apiService ? null : read(path.join(profileHome,'bridge-identity.json'));
-  if (!auth || (!apiService && !metadata)) throw new Error('该账号缺少主应用身份信息，请重新导入有效的子号 JSON');
+  const auth=standalone ? (channel === 'fenjue' ? Buffer.from(JSON.stringify({OPENAI_API_KEY:key})) : null) : read(path.join(profileHome,'auth.json'));
+  const metadata=apiService || standalone ? null : read(path.join(profileHome,'bridge-identity.json'));
+  if (!standalone && (!auth || (!apiService && !metadata))) throw new Error('该账号缺少主应用身份信息，请重新导入有效的子号 JSON');
   const after={'config.toml':Buffer.from(merged.text),'auth.json':auth,'bridge-identity.json':metadata,'wishtoken-models.json':fs.readFileSync(path.join(profileHome,'models.json'))};
-  return {dataHome,home,before,after,provider:merged.provider,accountID,channel,apiService};
+  return {dataHome,home,before,after,provider:merged.provider,accountID,channel,apiService:apiService || standalone};
 }
 function apply(plan) {
   const {dataHome,home,before,after}=plan;
@@ -312,7 +314,7 @@ function restoreManaged(dataHome,home) {
     // Keep native ChatGPT tokens refreshed by Codex; only restore a past
     // backup when the current auth.json is WishToken's credential projection.
     const auth=read(path.join(home,'auth.json'));
-    let projection=false;
+    let projection=auth===null && state.hashes['auth.json']===null;
     try { const doc=JSON.parse(auth.toString()); projection=hash(auth)===state.hashes['auth.json'] && !doc.tokens && ('personal_access_token' in doc || 'OPENAI_API_KEY' in doc); } catch {}
     if(projection){ const value=saved.files?.['auth.json'] ? read(path.join(state.backup,'auth.json')) : null; atomic(path.join(home,'auth.json'),value); written.push('auth.json'); }
     atomic(marker,null);

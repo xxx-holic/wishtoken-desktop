@@ -13,7 +13,7 @@ func Launch(o Options) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	o, err = Prepare(o)
+	o, err = prepareLaunch(o)
 	if err != nil {
 		return 0, err
 	}

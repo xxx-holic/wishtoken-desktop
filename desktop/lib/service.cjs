@@ -92,6 +92,7 @@ class BridgeService {
     env.GPTBRIDGE_HOME = this.home;
     if (this.work) { env.GPTBRIDGE_WORK_URL = this.work.url; env.GPTBRIDGE_WORK_KEY = this.work.key; }
     if (this.env.GPTBRIDGE_CODEX_BIN) env.GPTBRIDGE_CODEX_BIN = this.env.GPTBRIDGE_CODEX_BIN;
+    if (this.env.GPTBRIDGE_MAIN_CODEX_HOME) env.GPTBRIDGE_MAIN_CODEX_HOME = this.env.GPTBRIDGE_MAIN_CODEX_HOME;
     let failure;
     try {
       this.child = spawn(this.binary, ['serve', '--no-ui'], { cwd: this.home, env, windowsHide: true, stdio: ['ignore', log, log] });

@@ -230,6 +230,8 @@ func FenjueModels() []map[string]any {
 }
 
 type Options struct {
+	// Prepared launches an already projected profile without rewriting it.
+	Prepared bool
 	// APIService uses a standard API-key profile without ChatGPT identity.
 	APIService    bool
 	Home          string
@@ -277,6 +279,37 @@ func Binary() (string, error) {
 		return "", fmt.Errorf("未找到 Codex CLI，请先运行 npm install -g @openai/codex，再重启 GPTBridge")
 	}
 	return p, nil
+}
+
+func MainHome() (string, error) {
+	home := os.Getenv("GPTBRIDGE_MAIN_CODEX_HOME")
+	if home == "" {
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		home = filepath.Join(userHome, ".codex")
+	}
+	if !filepath.IsAbs(home) {
+		return "", fmt.Errorf("global Codex home must be absolute")
+	}
+	return filepath.Clean(home), nil
+}
+
+func prepareLaunch(o Options) (Options, error) {
+	if !o.Prepared {
+		return Prepare(o)
+	}
+	if !filepath.IsAbs(o.Home) || !filepath.IsAbs(o.Directory) {
+		return o, fmt.Errorf("prepared launch paths must be absolute")
+	}
+	if info, err := os.Stat(o.Directory); err != nil || !info.IsDir() {
+		return o, fmt.Errorf("prepared project directory is unavailable")
+	}
+	if info, err := os.Stat(filepath.Join(o.Home, "config.toml")); err != nil || !info.Mode().IsRegular() {
+		return o, fmt.Errorf("prepared Codex configuration is unavailable")
+	}
+	return o, nil
 }
 
 // Prepare writes only GPTBridge's private CODEX_HOME; never ~/.codex.

@@ -13,6 +13,10 @@ test('launch cannot select arbitrary homes or prepare-only from renderer', () =>
   const result = cleanLaunch(request);
   assert.equal(result.resume, true);
   assert.equal(result.channel, 'bps');
+  assert.equal(result.app_mode, 'main');
+  assert.equal(result.launch_only, undefined);
+  assert.equal(cleanLaunch({...request,app_mode:'isolated'}).app_mode,'isolated');
+  assert.throws(()=>cleanLaunch({...request,app_mode:'invalid'}));
   assert.equal(result.speed, 'standard');
   assert.equal(cleanLaunch({ ...request, channel: 'codex', speed: 'fast' }).speed, 'fast');
   assert.throws(() => cleanLaunch({ ...request, speed: 'fast' }));
@@ -29,15 +33,15 @@ test('launch cannot select arbitrary homes or prepare-only from renderer', () =>
   assert.throws(() => cleanLaunch({ ...request, directory: '' }));
   assert.throws(() => cleanLaunch({ ...request, compact_limit: NaN }));
 });
-test('Prism launch requires a loopback bridge, isolated app and ultra', () => {
+test('Prism launch requires a loopback bridge and supports explicit configuration scope', () => {
   const base = { account_id: 'acc-abcdef123', target: 'app', model: 'gpt-6.1-sol', effort: 'ultra', channel: 'prism', speed: 'standard', prism_url: 'http://127.0.0.1:18765' };
   const out = cleanLaunch(base);
   assert.equal(out.prism_url, 'http://127.0.0.1:18765');
-  assert.equal(out.app_mode, 'isolated');
+  assert.equal(out.app_mode, 'main');
   assert.equal(cleanLaunch({ ...base, prism_url: 'http://127.0.0.1:18765/v1' }).prism_url, 'http://127.0.0.1:18765');
   assert.throws(() => cleanLaunch({ ...base, prism_url: 'http://example.test:18765' }));
   assert.throws(() => cleanLaunch({ ...base, prism_url: 'https://127.0.0.1:18765' }));
-  assert.throws(() => cleanLaunch({ ...base, app_mode: 'main' }));
+  assert.equal(cleanLaunch({ ...base, app_mode: 'isolated' }).app_mode, 'isolated');
   assert.throws(() => cleanLaunch({ ...base, effort: 'utlra' }));
   assert.throws(() => cleanLaunch({ ...base, effort: 'xhigh' }));
   assert.throws(() => cleanLaunch({ ...base, channel: 'bps', effort: 'ultra' }));

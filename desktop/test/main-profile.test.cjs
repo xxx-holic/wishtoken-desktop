@@ -48,6 +48,25 @@ test('restore keeps an API credential the user changed after takeover',t=>{
   assert.equal(fs.readFileSync(path.join(f.home,'auth.json'),'utf8'),'{"OPENAI_API_KEY":"user-replacement-fixture"}');
 });
 
+for (const channel of ['prism','fenjue']) test(`${channel} global profile uses its own API provider and restores auth after later edits`,t=>{
+  const f=fixture(t), provider=channel==='prism'?'prism':'gptbridge';
+  fs.writeFileSync(path.join(f.profileHome,'config.toml'),`model_provider = "${provider}"\nmodel = "fixture-model"\nmodel_reasoning_effort = "high"\n[model_providers.${provider}]\nbase_url = "http://127.0.0.1:8792/v1"\nrequires_openai_auth = false\nwire_api = "responses"\n${channel==='prism'?'experimental_bearer_token = "fixture-prism-key"':'env_key = "GPTBRIDGE_CODEX_KEY"'}\n`);
+  fs.rmSync(path.join(f.profileHome,'auth.json'));fs.rmSync(path.join(f.profileHome,'bridge-identity.json'));
+  const change=profile.apply(profile.prepare({...f,channel}));
+  assert.equal(change.provider,'wishtoken_'+channel);
+  const config=fs.readFileSync(path.join(f.home,'config.toml'),'utf8');
+  assert.match(config,/requires_openai_auth = false/);assert.match(config,/mcp_servers.example/);
+  assert.doesNotMatch(config,/desktop-api\//);
+  assert.equal(fs.existsSync(path.join(f.home,'bridge-identity.json')),false);
+  if(channel==='prism')assert.equal(fs.existsSync(path.join(f.home,'auth.json')),false);
+  else assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.home,'auth.json'),'utf8')),{OPENAI_API_KEY:f.key});
+  fs.appendFileSync(path.join(f.home,'config.toml'),'\n[mcp_servers.later]\ncommand = "node"\n');
+  profile.restoreManaged(f.dataHome,f.home);
+  assert.equal(fs.readFileSync(path.join(f.home,'auth.json'),'utf8'),'{"original":true}');
+  const restored=fs.readFileSync(path.join(f.home,'config.toml'),'utf8');
+  assert.match(restored,/mcp_servers.later/);assert.doesNotMatch(restored,/wishtoken_(prism|fenjue)/);
+});
+
 test('BPS main-app search is live and restore retains prior root and profile preferences',t=>{
   const f=fixture(t);
   const original='web_search = "disabled"\n'+f.original.replace('[profiles.work]\n','[profiles.work]\nweb_search = "cached"\n');

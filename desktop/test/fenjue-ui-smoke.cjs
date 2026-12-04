@@ -15,7 +15,8 @@ const root=path.resolve(__dirname,'../..');
   await page.evaluate(()=>window.bridge.importText(JSON.stringify([{type:'fenjue',token:'synthetic-fenjue-ui-credential',user_id:'fenjue-fixture',email:'fenjue@example.test',name:'焚诀测试账号'},{type:'codex',access_token:'synthetic-native-ui-credential',account_id:'native-fixture',email:'native@example.test'}])));
   await page.evaluate(()=>refresh());
   await page.locator('#channel').selectOption('fenjue');await expect(page.locator('#model option')).toHaveCount(3);
-  await expect(page.locator('#speed')).toBeDisabled();await expect(page.locator('#app-mode')).toHaveValue('isolated');await expect(page.locator('#app-mode')).toBeDisabled();
+  await expect(page.locator('#speed')).toBeDisabled();await expect(page.locator('#app-mode')).toHaveValue('main');await expect(page.locator('#app-mode')).toBeEnabled();
+  await page.locator('#app-mode').selectOption('isolated');await expect(page.locator('#app-mode')).toHaveValue('isolated');
   await expect(page.locator('#fenjue-setup')).toBeVisible();
   await app.evaluate(({app})=>{
    const require=process.mainModule.require.bind(process.mainModule),{BridgeService}=require(require('node:path').join(app.getAppPath(),'lib/service.cjs'));
@@ -41,7 +42,7 @@ const root=path.resolve(__dirname,'../..');
   const sent=await app.evaluate(()=>globalThis.fenjueBenchmark);if(sent.channel!=='fenjue'||sent.prompt!==CANDY_PROMPT||sent.instructions)throw Error('benchmark changed');
   await page.screenshot({path:path.join(root,'build/validation/fenjue-candy.png'),fullPage:true});
   if(errors.length)throw Error(errors.join('\n'));
-  console.log(JSON.stringify({passed:true,synthetic:true,catalog:true,isolatedProfile:true,deviceCancel:true,subscription:true,candyVerbatim:true,rendererErrors:0}));
+  console.log(JSON.stringify({passed:true,synthetic:true,catalog:true,globalDefault:true,explicitIsolation:true,deviceCancel:true,subscription:true,candyVerbatim:true,rendererErrors:0}));
  }finally{
   const {BridgeService}=require('../lib/service.cjs');const svc=new BridgeService({home,binary:''});svc.config=JSON.parse(await fs.readFile(path.join(home,'config.json'),'utf8'));await svc.stop();
   require('./feature-license-fixture.cjs').stopFixtureProcess(app);

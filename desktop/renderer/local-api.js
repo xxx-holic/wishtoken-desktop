@@ -34,9 +34,9 @@ function renderLocalAPI() {
 }
 function localAPILaunchState() {
   const view=state.data?.local_api,target=$('local-api-target').value;
-  const cli=target==='cli';
+  const cli=target.startsWith('cli');
   $('local-api-directory-field').hidden=!cli;
-  $('local-api-target-note').textContent=cli?'终端使用独立配置目录，保留该项目的历史会话。':target==='app-main'?'沿用主应用项目和会话；切换时备份配置并重启 Codex，可在设置中还原。':'独立实例不修改主 Codex 的账号和配置。';
+  $('local-api-target-note').textContent=target.endsWith('isolated')?'使用独立配置，保留该实例的会话。':'App 与 CLI 共用全局配置，保留原有项目、会话和 MCP 设置；可在设置中还原。';
   const installed=cli?state.data?.codex.installed:state.data?.codex.app?.installed;
   const ready=!!view?.enabled && !!view.member_ids.length;
   $('local-api-launch').disabled=localAPIState.busy || !ready || !installed || (cli && !$('local-api-directory').value.trim());
@@ -65,7 +65,7 @@ $('local-api-directory').oninput=localAPILaunchState;
 $('local-api-folder').onclick=()=>localAPIRun(async()=>{const directory=await api.chooseFolder();if(directory)$('local-api-directory').value=directory;});
 $('local-api-launch').onclick=()=>localAPIRun(async()=>{
   const target=$('local-api-target').value;
-  const result=await api.localAPILaunch({target:target==='cli'?'cli':'app',app_mode:target==='app-main'?'main':'isolated',account_id:$('local-api-account').value,directory:$('local-api-directory').value,model:$('local-api-model').value,effort:$('local-api-effort').value});
+  const result=await api.localAPILaunch({target:target.startsWith('cli')?'cli':'app',app_mode:target.endsWith('isolated')?'isolated':'main',account_id:$('local-api-account').value,directory:$('local-api-directory').value,model:$('local-api-model').value,effort:$('local-api-effort').value});
   if(result.cancelled)return;
   await refresh(true);toast('Codex 已通过本地 API 服务启动');
 });
