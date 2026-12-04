@@ -3,12 +3,13 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const { normalizeChannel, normalizeHistory } = require('../lib/channel-name.cjs');
 const { cleanLaunch } = require('../lib/policy.cjs');
 const legacy = String.fromCharCode(107, 105, 108, 111);
-test('legacy channel settings remain usable and isolated after branding migration', () => {
+test('legacy channel settings remain usable with explicit configuration scope', () => {
   assert.equal(normalizeChannel(legacy), 'fenjue');
   assert.equal(normalizeChannel('codex'), 'codex');
   assert.equal(normalizeChannel('unknown'), 'unknown');
   const options = cleanLaunch({ account_id:'acc-test', channel:legacy, model:'gpt-6-astra', effort:'medium', target:'app' });
-  assert.equal(options.channel, 'fenjue'); assert.equal(options.app_mode, 'isolated');
+  assert.equal(options.channel, 'fenjue'); assert.equal(options.app_mode, 'main');
+  assert.equal(cleanLaunch({...options,app_mode:'isolated'}).app_mode,'isolated');
 });
 test('benchmark migration preserves original answers and item identity', () => {
   const answer = 'Original answer mentions ' + legacy;

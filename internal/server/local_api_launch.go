@@ -29,6 +29,7 @@ func (s *Server) adminLaunchLocalAPI(w http.ResponseWriter, r *http.Request) {
 		Target      string `json:"target"`
 		AppMode     string `json:"app_mode"`
 		PrepareOnly bool   `json:"prepare_only"`
+		LaunchOnly  bool   `json:"launch_only"`
 		Resume      bool   `json:"resume"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
@@ -54,10 +55,18 @@ func (s *Server) adminLaunchLocalAPI(w http.ResponseWriter, r *http.Request) {
 		req.Target = "app"
 	}
 	if req.AppMode == "" {
-		req.AppMode = "isolated"
+		req.AppMode = "main"
 	}
 	if (req.Target != "app" && req.Target != "cli") || (req.AppMode != "main" && req.AppMode != "isolated") || (req.Target == "app" && (!req.PrepareOnly || req.Resume)) {
 		writeError(w, r, 400, "invalid_target", "invalid_request_error", "启动目标或工作空间无效")
+		return
+	}
+	if req.LaunchOnly && (req.Target != "cli" || req.AppMode != "main" || req.PrepareOnly) {
+		writeError(w, r, 400, "invalid_target", "invalid_request_error", "全局终端启动参数无效")
+		return
+	}
+	if req.Target == "cli" && req.AppMode == "main" && !req.PrepareOnly && !req.LaunchOnly {
+		writeError(w, r, 400, "prepare_required", "invalid_request_error", "请通过桌面客户端准备全局配置后启动")
 		return
 	}
 	if !cfg.BPSModelAllowed(req.Model) {
@@ -83,7 +92,12 @@ func (s *Server) adminLaunchLocalAPI(w http.ResponseWriter, r *http.Request) {
 	o := localcodex.Options{APIService: true, Home: filepath.Join(config.Home(), "codex-instances", instanceID), BaseURL: s.baseURL(), APIKey: cfg.LocalAPI.APIKey, AccountID: req.AccountID, Channel: "bps", Model: req.Model, Effort: req.Effort, Directory: directory, Resume: req.Resume}
 	launchMu.Lock()
 	defer launchMu.Unlock()
-	o, err = localcodex.Prepare(o)
+	if req.LaunchOnly {
+		o.Home, err = localcodex.MainHome()
+		o.Prepared = true
+	} else {
+		o, err = localcodex.Prepare(o)
+	}
 	if err != nil {
 		writeError(w, r, 400, "codex_config", "invalid_request_error", err.Error())
 		return

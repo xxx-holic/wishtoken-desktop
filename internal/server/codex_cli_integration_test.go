@@ -173,7 +173,7 @@ func testInstalledCodexBPS62(t *testing.T, apiService bool) {
 			}))
 			t.Cleanup(upstream.Close)
 			f.srv.Router.BPS.ResponsesURL = upstream.URL
-			o, err := localcodex.Prepare(localcodex.Options{APIService: apiService, Home: filepath.Join(root, "codex-home"), Directory: root, BaseURL: entry.URL, APIKey: key, Channel: "bps", Model: model, Effort: "low"})
+			o, err := localcodex.Prepare(localcodex.Options{APIService: apiService, Home: filepath.Join(root, "codex-home"), Directory: root, BaseURL: entry.URL, APIKey: key, Channel: "bps", Model: model, Effort: "low", AccessToken: "upstream-identity-must-not-reach-codex", AuthAPIURL: "http://127.0.0.1:1/unused-identity"})
 			if err != nil {
 				t.Fatal(err)
 			}

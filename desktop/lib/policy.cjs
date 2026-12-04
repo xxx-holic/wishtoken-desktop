@@ -64,11 +64,9 @@ function cleanLaunch(input) {
       if (input.prism_key.trim()) out.prism_key = input.prism_key.trim();
     }
   }
-  if (target === 'app') {
-    out.app_mode = input.app_mode ?? (['prism','fenjue'].includes(channel) ? 'isolated' : 'main');
-    if (channel === 'fenjue' && out.app_mode !== 'isolated') throw new Error('焚诀 请使用独立实例');
+  {
+    out.app_mode = input.app_mode ?? 'main';
     if (!['main', 'isolated'].includes(out.app_mode)) throw new Error('请选择主应用或独立实例');
-    if (channel === 'prism' && out.app_mode !== 'isolated') throw new Error('Prism 请使用独立实例，不能接管主 Codex 配置');
   }
   for (const k of ['context_window', 'compact_limit']) {
     if (input[k] != null) {

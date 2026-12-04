@@ -14,3 +14,16 @@ func TestMacTerminalQuoting(t *testing.T) {
 		}
 	}
 }
+
+func TestMacTerminalAuthEnvironment(t *testing.T) {
+	o := Options{Home: "/tmp/profile", Directory: "/tmp", Channel: "codex", AuthAPIURL: "http://127.0.0.1:8792/private'identity"}
+	script := macTerminalScript(o, "/tmp/codex", "/usr/bin")
+	if !strings.Contains(script, "export CODEX_AUTHAPI_BASE_URL='http://127.0.0.1:8792/private'\\''identity'") {
+		t.Fatal("macOS native launch dropped the identity adapter environment")
+	}
+	o.Channel = "bps"
+	script = macTerminalScript(o, "/tmp/codex", "/usr/bin")
+	if strings.Contains(script, "export CODEX_AUTHAPI_BASE_URL=") || !strings.Contains(script, "unset CODEX_AUTHAPI_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL CODEX_API_KEY CODEX_ACCESS_TOKEN") {
+		t.Fatal("BPS inherited native login state")
+	}
+}

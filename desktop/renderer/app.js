@@ -37,14 +37,15 @@ function updateButtons() {
   }
   const account = accountByID(state.selected);
   const appMode = $('launch-target').value === 'app';
+  $('quick-cli').disabled = !state.connected || !account || account.disabled || account.provider === 'fenjue' || (account.expired && !account.has_refresh_token) || !state.data?.codex.installed || state.busy.has('launch') || state.busy.has('quick-cli');
   const unavailable = !state.connected || !account || account.disabled || (account.expired && !account.has_refresh_token) || !(appMode ? state.data?.codex.app?.installed : state.data?.codex.installed) || (!appMode && !($('directory').value.trim())) || state.busy.has('launch');
   $('launch').disabled = unavailable;
   $('resume').disabled = unavailable || !state.data?.codex.history.some(item => item.account_id === state.selected && sameDir(item.directory, $('directory').value));
   $('launch').innerHTML = state.busy.has('launch') ? '正在启动…' : `切换并启动 ${appMode ? 'App' : 'CLI'}${icon('arrow')}`;
-  $('resume').hidden = appMode; $('directory-field').hidden = appMode; $('app-directory-note').hidden = !appMode;
+  $('resume').hidden = appMode; $('directory-field').hidden = appMode; $('app-directory-note').hidden = false;
   $('choose-app').hidden = !appMode;
-  $('app-mode-field').hidden = !appMode;
-  $('app-directory-note').textContent = $('app-mode').value === 'main' ? '默认切换主 Codex App，沿用原有项目和已保存会话。重启前请保存正在运行的任务。' : '独立实例使用单独工作空间，不显示主应用项目与会话。';
+  $('app-mode-field').hidden = false;
+  $('app-directory-note').textContent = $('app-mode').value === 'main' ? '写入 Codex 全局配置，App 和新开的 CLI 共用。保留项目、会话和 MCP 设置，可在设置中还原。' : '独立配置仅用于此实例，保留该实例自己的会话。';
   $('restore-main-app').disabled = !state.data?.codex.main_app?.active || state.busy.has('launch');
   $('main-app-home').textContent = state.data?.codex.main_app?.home || '—';
   $('select-account').disabled = !account || account.disabled || state.busy.has('select') || !state.connected;
@@ -171,20 +172,18 @@ function launchChannel(channel, preferred) {
   const work=channel==='work', prism=channel==='prism';
   $('fenjue-setup').hidden = channel !== 'fenjue';
   $('bps-native-setup').hidden = channel !== 'bps_native';
-  if (channel === 'fenjue') $('app-mode').value = 'isolated';
   $('work-setup').hidden=!work; $('work-hint').hidden=!work; $('prism-setup').hidden=!prism;
   document.querySelectorAll('[data-effort]').forEach(b=>{ const effort=b.dataset.effort; b.disabled=(effort==='max'&&!work&&!prism)||(effort==='ultra'&&!prism); });
   if(prism){
     if(!['low','medium','high','xhigh','max','ultra'].includes(state.effort)) setEffort('high');
-    $('app-mode').value='isolated'; $('app-mode').disabled=true;
     $('context-window').value=272000; $('compact-limit').value=200000; updateContextLabel();
   }else{
-    $('app-mode').disabled=channel==='fenjue';
     if(state.effort==='max'||state.effort==='ultra') setEffort(work?'max':'xhigh');
     if(work&&!['low','medium','high','xhigh','max'].includes(state.effort)) setEffort('medium');
     if(work){ $('context-window').value=32000; $('compact-limit').value=24000; updateContextLabel(); }
   }
   renderSpeed();
+  $('app-mode').disabled=false;
 }
 function applyInitial(data) {
   const preferences = data.preferences;
@@ -393,6 +392,18 @@ function launchOptions() {
   if ($('channel').value === 'prism') { options.prism_url = $('prism-url').value.trim(); options.prism_key = $('prism-key').value; }
   return options;
 }
+async function quickCLI() {
+  await action('quick-cli', async () => {
+    let directory = $('directory').value.trim();
+    if (!directory) directory = await api.chooseFolder();
+    if (!directory) return;
+    $('directory').value = directory;
+    $('launch-target').value = 'cli';
+    $('app-mode').value = 'main';
+    launchChannel('bps', $('channel').value === 'bps' ? $('model').value : state.data.codex.model);
+    await launch(false);
+  });
+}
 async function launch(resume = false, record) {
   if(record?.api_service) {
     return action('launch-api-history',async()=>{const result=await api.localAPILaunch({...record,resume});if(!result.cancelled){await refresh(true);toast('Codex 已通过本地 API 服务启动');}});
@@ -491,6 +502,7 @@ $('choose-folder').onclick = () => action('folder', async () => { const director
 $('directory').oninput = updateButtons;
 $('context-window').oninput = updateContextLabel; $('compact-limit').oninput = updateContextLabel;
 $('launch').onclick = () => launch(false); $('resume').onclick = () => launch(true);
+$('quick-cli').onclick = () => quickCLI();
 $('history-list').onclick = event => { const button = event.target.closest('[data-history]'); if (button) { const record = state.data.codex.history.find(record => record.id === button.dataset.history); if (record) void launch(button.dataset.resume === 'true', record); } };
 $('save-settings').onclick = () => action('settings', async () => { await api.saveSettings({ proxy_url: $('proxy').value, bps_transport: $('bps-transport').value, auto_refresh: $('auto-refresh').checked, usage_probe: $('usage-probe').checked }); toast('连接设置已保存'); });
 $('theme').onchange = () => action('theme', async () => { applyTheme($('theme').value); await api.preferences({ theme: $('theme').value }); });

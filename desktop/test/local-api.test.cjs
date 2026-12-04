@@ -6,7 +6,9 @@ test('local API controls admit only explicit membership and launch choices',()=>
   assert.throws(()=>local.cleanSettings({member_ids:['../secret']}));
   assert.throws(()=>local.cleanSettings({enabled:'true'}));
   const options=local.cleanLaunch({target:'app',model:'gpt-6.2-sol',effort:'xhigh',api_key:'discard'});
-  assert.equal(options.account_id,'');assert.equal(options.app_mode,'isolated');assert.equal(options.api_key,undefined);
+  assert.equal(options.account_id,'');assert.equal(options.app_mode,'main');assert.equal(options.api_key,undefined);
+  assert.equal(local.cleanLaunch({...options,target:'cli',directory:'/fixture',app_mode:undefined}).app_mode,'main');
+  assert.equal(local.cleanLaunch({...options,target:'cli',directory:'/fixture',app_mode:'isolated'}).app_mode,'isolated');
   assert.throws(()=>local.cleanLaunch({...options,effort:'max'}));
   assert.throws(()=>local.cleanLaunch({...options,effort:'ultra'}));
   assert.throws(()=>local.cleanLaunch({...options,target:'cli',directory:''}));

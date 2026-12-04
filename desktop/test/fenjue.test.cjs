@@ -14,11 +14,11 @@ test('Fenjue device authorization stays separate and validates its exact destina
   for(const auth_url of [sample.auth_url.replace(Buffer.from("YXBwLmtpbG8uYWk=", "base64").toString("utf8"),Buffer.from("YXBwLmtpbG8uYWkuZXhhbXBsZS50ZXN0", "base64").toString("utf8")),sample.auth_url.replace('https:','http:'),sample.auth_url+'#secret',sample.auth_url.replace('1234','4321')]) assert.throws(()=>loginURL({...sample,auth_url}));
   await assert.rejects(loginAction(service,'status','fenjue-acc-test&key=leak'));
 });
-test('Fenjue launch uses standard speed and an isolated profile', () => {
+test('Fenjue launch uses standard speed and explicit global or isolated scope', () => {
   assert.equal(cleanChannel('fenjue'),'fenjue');
   const sample={account_id:'acc-test',channel:'fenjue',model:'gpt-6-astra',effort:'medium',target:'app'};
-  assert.equal(cleanLaunch(sample).app_mode,'isolated');
-  assert.throws(()=>cleanLaunch({...sample,app_mode:'main'}));
+  assert.equal(cleanLaunch(sample).app_mode,'main');
+  assert.equal(cleanLaunch({...sample,app_mode:'isolated'}).app_mode,'isolated');
   assert.throws(()=>cleanLaunch({...sample,speed:'fast'}));
   assert.throws(()=>cleanLaunch({...sample,effort:'max'}));
 });

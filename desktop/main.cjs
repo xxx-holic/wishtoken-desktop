@@ -89,7 +89,11 @@ async function importPaths(paths) {
   return result;
 }
 function validSender(event) { return event.sender === window?.webContents && event.senderFrame === window.webContents.mainFrame && event.senderFrame?.url === page; }
-async function confirmMainRestart(restore) {
+async function confirmMainRestart(restore, reopen = true) {
+  if(restore && !reopen) {
+    const result=await dialog.showMessageBox(window,{type:'question',title:'还原 Codex 全局配置',message:'还原切换通道前的 Codex 配置？',detail:'保留后来新增的项目、会话和 MCP 设置。已打开的 CLI 请退出后重新启动。',buttons:['取消','还原配置'],defaultId:0,cancelId:0});
+    return result.response===1;
+  }
   const result = await dialog.showMessageBox(window, { type: 'question', title: restore ? '恢复主应用配置' : '切换主 Codex App', message: restore ? '还原接管前的 Codex 配置并重新打开 Codex？' : '切换账号需要重启主 Codex App', detail: restore ? '只还原模型、供应商和目录等接管字段；之后新增的项目、插件、MCP 和服务设置会保留。请先保存正在运行的任务。' : '请先保存正在运行的任务，重启会中断进行中的请求。原有项目、已保存的会话和应用数据目录会继续保留。\n首次切换会备份原配置，可在设置中恢复。', buttons: ['取消', restore ? '还原并打开' : '切换并重启'], defaultId: 0, cancelId: 0 });
   return result.response === 1;
 }
@@ -132,17 +136,21 @@ async function handle(method, input) {
             if(processes.length && !(await confirmMainRestart(false)))return {cancelled:true};
           }
         }
-        const result=await service.request('/api/local-api/launch','POST',{...options,prepare_only:options.target==='app'},25000);
-        if(options.target==='app') {
+        const result=await service.request('/api/local-api/launch','POST',{...options,prepare_only:options.target==='app' || options.app_mode==='main'},25000);
+        if(options.target==='app' || options.app_mode==='main') {
           const {api_key:key}=await service.request('/api/local-api/credentials');
           if(options.app_mode==='main') {
             const projectionInput={dataHome,home:primaryHome,profileHome:result.home,key,accountID:options.account_id,channel:'bps',apiService:true};
             mainProfile.prepare(projectionInput);
-            await appRuntime.closeMainProcesses(codexApp.binary,processes);
+            if(options.target==='app')await appRuntime.closeMainProcesses(codexApp.binary,processes);
             const projection=mainProfile.apply(mainProfile.prepare(projectionInput));
-            try { Object.assign(result,await appRuntime.launchApp(codexApp.binary,primaryHome,key,path.join(dataHome,'config.json'),'main',true)); }
+            try {
+              Object.assign(result, options.target==='app'
+                ? await appRuntime.launchApp(codexApp.binary,primaryHome,key,path.join(dataHome,'config.json'),'main',true)
+                : await service.request('/api/local-api/launch','POST',{...options,launch_only:true},25000));
+            }
             catch(error){projection.rollback();throw new Error('启动失败，已恢复切换前配置：'+safeError(error));}
-            Object.assign(result,{home:primaryHome,backup:projection.backup});
+            Object.assign(result,{home:primaryHome,app_mode:'main',backup:projection.backup});
           } else Object.assign(result,await appRuntime.launchApp(codexApp.binary,result.home,key,path.join(dataHome,'config.json'),'isolated',true));
         }
         return result;
@@ -225,19 +233,21 @@ async function handle(method, input) {
             if (processes.length && !(await confirmMainRestart(false))) return { cancelled: true };
           }
         }
-        const result = await service.request('/api/codex/launch', 'POST', { ...options, prepare_only: options.target === 'app' }, 25000);
-        if (options.target === 'app' && options.app_mode === 'main') {
+        const result = await service.request('/api/codex/launch', 'POST', { ...options, prepare_only: options.target === 'app' || options.app_mode === 'main' }, 25000);
+        if (options.app_mode === 'main') {
           const input = { dataHome, home: primaryHome, profileHome: result.home, key: service.config.api_key, accountID: options.account_id, channel: options.channel };
           mainProfile.prepare(input); // Validate before closing the existing application.
-          await appRuntime.closeMainProcesses(codexApp.binary, processes);
+          if(options.target === 'app') await appRuntime.closeMainProcesses(codexApp.binary, processes);
           const projection = mainProfile.apply(mainProfile.prepare(input));
           try {
-            Object.assign(result, await appRuntime.launchApp(codexApp.binary, primaryHome, service.config.api_key, path.join(dataHome, 'config.json'), 'main'));
+            Object.assign(result, options.target === 'app'
+              ? await appRuntime.launchApp(codexApp.binary, primaryHome, service.config.api_key, path.join(dataHome, 'config.json'), 'main')
+              : await service.request('/api/codex/launch', 'POST', {...options, launch_only:true}, 25000));
           } catch (error) {
             projection.rollback();
             throw new Error('启动失败，已恢复切换前配置：' + safeError(error));
           }
-          Object.assign(result, { home: primaryHome, backup: projection.backup });
+          Object.assign(result, { home: primaryHome, app_mode:'main', backup: projection.backup });
         } else if (options.target === 'app') {
           Object.assign(result, await appRuntime.launchApp(codexApp.binary, result.home, service.config.api_key, path.join(dataHome, 'config.json'), 'isolated'));
         }
@@ -251,12 +261,11 @@ async function handle(method, input) {
       switchingApp = true;
       try {
         codexApp = await appRuntime.discoverApp(prefs.app_path);
-        if (!codexApp.installed) throw new Error(codexApp.error);
-        const processes = await appRuntime.mainProcesses(codexApp.binary);
-        if (!(await confirmMainRestart(true))) return { cancelled: true };
-        await appRuntime.closeMainProcesses(codexApp.binary, processes);
+        const processes = codexApp.installed ? await appRuntime.mainProcesses(codexApp.binary) : [];
+        if (!(await confirmMainRestart(true, codexApp.installed))) return { cancelled: true };
+        if(codexApp.installed) await appRuntime.closeMainProcesses(codexApp.binary, processes);
         const result = mainProfile.restoreManaged(dataHome, primaryHome);
-        try { await appRuntime.launchApp(codexApp.binary, primaryHome, service.config.api_key, path.join(dataHome, 'config.json'), 'main'); }
+        try { if(codexApp.installed) await appRuntime.launchApp(codexApp.binary, primaryHome, service.config.api_key, path.join(dataHome, 'config.json'), 'main'); }
         catch (error) { result.warning = '原配置已恢复，请手动打开 Codex App：' + safeError(error); }
         return result;
       } finally { switchingApp = false; }
@@ -354,7 +363,7 @@ if (lock) {
     const executable = process.platform === 'win32' ? 'gptbridge.exe' : 'gptbridge';
     const binary = app.isPackaged ? path.join(process.resourcesPath, 'backend', executable) : path.join(__dirname, 'backend', `${platformFolder}-${process.arch}`, executable);
     work = new Work(dataHome); await work.listen();
-    const serviceEnv = { ...process.env };
+    const serviceEnv = { ...process.env, GPTBRIDGE_MAIN_CODEX_HOME:primaryHome };
     if (!serviceEnv.GPTBRIDGE_CODEX_BIN) {
       const bundled = appRuntime.bundledCLI(codexApp.binary);
       if (bundled) serviceEnv.GPTBRIDGE_CODEX_BIN = bundled;

@@ -16,7 +16,7 @@ function cleanSettings(input) {
 }
 function cleanLaunch(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('启动参数无效');
-  const target = input.target || 'app', appMode = input.app_mode || 'isolated';
+  const target = input.target || 'app', appMode = input.app_mode ?? 'main';
   if (!['app','cli'].includes(target) || !['main','isolated'].includes(appMode)) throw new Error('启动目标无效');
   if (typeof input.model !== 'string' || !/^[a-zA-Z0-9.-]{1,80}$/.test(input.model)) throw new Error('请选择服务模型');
   if (!['low','medium','high','xhigh'].includes(input.effort)) throw new Error('BPS 当前支持 low、medium、high、xhigh；不将 xhigh 改名为 max');

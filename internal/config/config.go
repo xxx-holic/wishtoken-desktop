@@ -11,7 +11,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // Route policies decide which upstream serves a request.
@@ -180,11 +183,29 @@ func (c *Config) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	file, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := file.Name()
+	defer os.Remove(tmp)
+	_, writeErr := file.Write(raw)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	// Windows readers can temporarily deny replacement. Keep the old file
+	// intact and retry only sharing/permission conflicts for at most 250 ms.
+	for attempt := 0; ; attempt++ {
+		err = os.Rename(tmp, path)
+		if err == nil || runtime.GOOS != "windows" || attempt == 10 || !(errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33))) {
+			return err
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 }
 
 // ApplyEnv overlays GPTBRIDGE_* environment variables.

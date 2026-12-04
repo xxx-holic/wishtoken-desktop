@@ -29,7 +29,7 @@ const root=path.resolve(__dirname,'../..');
   await expect(page.locator('#model option')).toHaveCount(7);await expect(page.locator('#model')).toHaveValue('gpt-6.1-sol-wm');await expect(page.locator('[data-effort="xhigh"]')).toHaveClass(/chosen/);
   await expect(page.locator('[data-effort="high"]')).toBeEnabled();await expect(page.locator('[data-effort="max"]')).toBeEnabled();await expect(page.locator('#speed')).toBeDisabled();
   await page.locator('#channel').selectOption('prism');
-  await expect(page.locator('#prism-setup')).toBeVisible();await expect(page.locator('#model option')).toHaveCount(4);await expect(page.locator('#app-mode')).toHaveValue('isolated');
+  await expect(page.locator('#prism-setup')).toBeVisible();await expect(page.locator('#model option')).toHaveCount(4);await expect(page.locator('#app-mode')).toHaveValue('main');await expect(page.locator('#app-mode')).toBeEnabled();
   await expect(page.locator('[data-effort="ultra"]')).toBeEnabled();await expect(page.locator('[data-effort="max"]')).toBeEnabled();
   await page.locator('#channel').selectOption('work');
   await expect(page.locator('#prism-setup')).toBeHidden();await expect(page.locator('#model')).toHaveValue('gpt-6.1-sol-wm');

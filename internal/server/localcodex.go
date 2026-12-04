@@ -109,6 +109,7 @@ func (s *Server) adminLocalCodex(w http.ResponseWriter, r *http.Request) {
 		ContextWindow int    `json:"context_window"`
 		CompactLimit  int    `json:"compact_limit"`
 		PrepareOnly   bool   `json:"prepare_only"`
+		LaunchOnly    bool   `json:"launch_only"`
 		Resume        bool   `json:"resume"`
 		Target        string `json:"target"`
 		Channel       string `json:"channel"`
@@ -153,10 +154,6 @@ func (s *Server) adminLocalCodex(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, 400, "credential_channel_mismatch", "invalid_request_error", "Fenjue requires an independent Fenjue credential")
 		return
 	}
-	if channel == "fenjue" && req.Target == "app" && req.AppMode != "isolated" {
-		writeError(w, r, 400, "fenjue_app_mode", "invalid_request_error", "Fenjue uses an isolated Codex instance; choose isolated mode")
-		return
-	}
 	if (channel == "codex" || channel == "bps_native") && a.OAuthClientID == account.BPSOAuthClientID {
 		writeError(w, r, 400, "oauth_channel_mismatch", "invalid_request_error", "此记录是 BPS 授权，请选择同账号的 Codex 授权记录用于原生通道")
 		return
@@ -196,7 +193,7 @@ func (s *Server) adminLocalCodex(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, 400, "invalid_target", "invalid_request_error", "App 由桌面客户端启动")
 		return
 	}
-	if req.Target == "app" {
+	{
 		if req.AppMode == "" {
 			req.AppMode = "main"
 		}
@@ -204,10 +201,14 @@ func (s *Server) adminLocalCodex(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, 400, "invalid_app_mode", "invalid_request_error", "App 工作空间无效")
 			return
 		}
-		if channel == "prism" && req.AppMode == "main" {
-			writeError(w, r, 400, "prism_app_mode", "invalid_request_error", "Prism 请使用独立实例，不能接管主 Codex 配置")
-			return
-		}
+	}
+	if req.LaunchOnly && (req.Target != "cli" || req.AppMode != "main" || req.PrepareOnly) {
+		writeError(w, r, 400, "invalid_target", "invalid_request_error", "全局终端启动参数无效")
+		return
+	}
+	if req.Target == "cli" && req.AppMode == "main" && !req.PrepareOnly && !req.LaunchOnly {
+		writeError(w, r, 400, "prepare_required", "invalid_request_error", "请通过桌面客户端准备全局配置后启动")
+		return
 	}
 	if req.Target == "cli" && strings.TrimSpace(req.Directory) == "" {
 		writeError(w, r, 400, "directory_required", "invalid_request_error", "请先选择项目目录")
@@ -234,6 +235,9 @@ func (s *Server) adminLocalCodex(w http.ResponseWriter, r *http.Request) {
 		identityDir = strings.ToLower(identityDir)
 	}
 	identity := o.AccountID + "\n" + identityDir
+	if req.Target == "cli" && req.AppMode == "main" {
+		identity += "\nglobal"
+	}
 	// Keep existing BPS histories; native sessions get a separate profile.
 	if channel != "bps" {
 		identity += "\n" + channelname.IdentityKey(channel)
@@ -241,13 +245,18 @@ func (s *Server) adminLocalCodex(w http.ResponseWriter, r *http.Request) {
 	key := sha256.Sum256([]byte(identity))
 	instanceID := hex.EncodeToString(key[:10])
 	o.Home = filepath.Join(config.Home(), "codex-instances", instanceID)
-	if channel != "prism" && channel != "fenjue" && s.Config().DesktopMode && s.Config().CockpitKey != "" && jwt.IsJWT(a.AccessToken) {
+	if channel != "bps" && channel != "prism" && channel != "fenjue" && s.Config().DesktopMode && s.Config().CockpitKey != "" && jwt.IsJWT(a.AccessToken) {
 		o.AccessToken = a.AccessToken
 		o.AuthAPIURL = s.baseURL() + "/cockpit-auth/" + s.Config().CockpitKey
 	}
 	launchMu.Lock()
 	defer launchMu.Unlock()
-	o, err = localcodex.Prepare(o)
+	if req.LaunchOnly {
+		o.Home, err = localcodex.MainHome()
+		o.Prepared = true
+	} else {
+		o, err = localcodex.Prepare(o)
+	}
 	if err != nil {
 		writeError(w, r, 400, "codex_config", "invalid_request_error", err.Error())
 		return
