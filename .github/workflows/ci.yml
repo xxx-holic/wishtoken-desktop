@@ -41,6 +41,8 @@ jobs:
         working-directory: desktop
       - run: npm test
         working-directory: desktop
+      - name: Verify BPS login with the released Codex CLI
+        run: node scripts/check-codex-login.cjs
       - name: Check gofmt
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l ./cmd ./internal)"

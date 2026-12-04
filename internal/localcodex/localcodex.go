@@ -325,6 +325,12 @@ func Prepare(o Options) (Options, error) {
 		return o, channelErr
 	}
 	o.Channel = channel
+	// BPS credentials belong to the bridge, not Codex's ChatGPT login flow.
+	// Use the same local API-key contract for the App, CLI and fresh terminals.
+	apiAuth := o.APIService || channel == "bps"
+	if apiAuth {
+		o.AccessToken, o.AuthAPIURL = "", ""
+	}
 	if channel == "fenjue" && (!fenjue.ModelAllowed(o.Model) || (o.Speed != "" && o.Speed != "standard")) {
 		return o, fmt.Errorf("Fenjue requires a supported model and standard speed")
 	}
@@ -403,8 +409,12 @@ func Prepare(o Options) (Options, error) {
 	// Identity is used only for App account/quota UI. Model requests retain the
 	// bridge env_key and pinned account/channel. Never share refresh-token ownership.
 	identity := o.Channel != "prism" && o.Channel != "fenjue" && o.AccessToken != "" && o.AuthAPIURL != ""
-	if o.APIService {
-		auth, _ := json.Marshal(map[string]string{"OPENAI_API_KEY": o.APIKey})
+	if apiAuth {
+		key := o.APIKey
+		if key == "" {
+			key = "gptbridge-local"
+		}
+		auth, _ := json.Marshal(map[string]string{"OPENAI_API_KEY": key})
 		if err := os.WriteFile(filepath.Join(o.Home, "auth.json.tmp"), auth, 0600); err != nil {
 			return o, err
 		}
@@ -510,6 +520,7 @@ http_headers = { "X-GPTBridge-Account" = %s, "X-GPTBridge-Channel" = %s }
 			data += "\n[desktop]\ndefault-service-tier = \"priority\"\n"
 		}
 	}
+	data = "cli_auth_credentials_store = \"file\"\n" + data
 	catalog := ChannelCatalog(o.Channel)
 	if err := os.WriteFile(filepath.Join(o.Home, "models.json"), catalog, 0600); err != nil {
 		return o, err
@@ -525,7 +536,7 @@ func Environment(o Options) []string {
 	env := []string{}
 	for _, v := range os.Environ() {
 		k, _, _ := strings.Cut(v, "=")
-		if !strings.EqualFold(k, "CODEX_HOME") && !strings.EqualFold(k, "GPTBRIDGE_CODEX_KEY") && !strings.EqualFold(k, "CODEX_AUTHAPI_BASE_URL") && !strings.EqualFold(k, "PRISM_BRIDGE_KEY") && !strings.HasPrefix(strings.ToUpper(k), "GPTBRIDGE_WORK_") {
+		if !strings.EqualFold(k, "CODEX_HOME") && !strings.EqualFold(k, "GPTBRIDGE_CODEX_KEY") && !strings.EqualFold(k, "CODEX_AUTHAPI_BASE_URL") && !strings.EqualFold(k, "PRISM_BRIDGE_KEY") && !strings.EqualFold(k, "OPENAI_API_KEY") && !strings.EqualFold(k, "OPENAI_BASE_URL") && !strings.EqualFold(k, "CODEX_API_KEY") && !strings.EqualFold(k, "CODEX_ACCESS_TOKEN") && !strings.HasPrefix(strings.ToUpper(k), "GPTBRIDGE_WORK_") {
 			env = append(env, v)
 		}
 	}

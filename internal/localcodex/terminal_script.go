@@ -15,8 +15,13 @@ func macTerminalScript(o Options, bin, path string) string {
 	if o.Resume {
 		command += " resume --last"
 	}
+	identity := "unset CODEX_AUTHAPI_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL CODEX_API_KEY CODEX_ACCESS_TOKEN\n"
+	if o.AuthAPIURL != "" && o.Channel != "bps" && o.Channel != "prism" {
+		identity += "export CODEX_AUTHAPI_BASE_URL=" + shellQuote(o.AuthAPIURL) + "\n"
+	}
 	return "#!/bin/zsh\n" +
 		"/bin/rm -f -- \"$0\"\n" +
+		identity +
 		"export CODEX_HOME=" + shellQuote(o.Home) + "\n" +
 		"export GPTBRIDGE_CODEX_KEY=" + shellQuote(key) + "\n" +
 		"export PATH=" + shellQuote(path) + "\n" +

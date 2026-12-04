@@ -127,7 +127,7 @@ function restoreRequestCompression(text, original, profile) {
   return (body + (append.length ? '\n\n[features]\n' + FEATURE_FLAG + ' = ' + append[0] : '')).trim() + '\n';
 }
 function mergeConfig(original, prepared, home, key, accountID, channel, apiService = false) {
-  const standalone = ['prism','fenjue'].includes(channel), sourceProvider = channel === 'prism' ? 'prism' : 'gptbridge';
+  const standalone = ['prism','fenjue','bps'].includes(channel), sourceProvider = channel === 'prism' ? 'prism' : 'gptbridge';
   const parsed = statements(original), source = statements(prepared);
   const root = parsed.statements.filter(s => s.section.length === 0 && s.key);
   const profileEntry = root.find(s => s.key === 'profile');
@@ -202,13 +202,13 @@ function status(dataHome, home) {
   return {active:true,home,backup:state.backup,account_id:state.account_id,channel:state.channel};
 }
 function prepare({dataHome,home,profileHome,key,accountID,channel,apiService=false}) {
-  const standalone = ['prism','fenjue'].includes(channel);
+  const standalone = ['prism','fenjue','bps'].includes(channel);
   home=path.resolve(home); profileHome=path.resolve(profileHome);
   if (home===profileHome) throw new Error('主应用和临时配置目录不能相同');
   const before=Object.fromEntries(FILES.map(name=>[name,read(path.join(home,name))]));
   const config=fs.readFileSync(path.join(profileHome,'config.toml'),'utf8');
   const merged=mergeConfig(before['config.toml']?.toString('utf8') || '',config,home,key,accountID,channel,apiService);
-  const auth=standalone ? (channel === 'fenjue' ? Buffer.from(JSON.stringify({OPENAI_API_KEY:key})) : null) : read(path.join(profileHome,'auth.json'));
+  const auth=standalone ? (channel === 'prism' ? null : Buffer.from(JSON.stringify({OPENAI_API_KEY:key}))) : read(path.join(profileHome,'auth.json'));
   const metadata=apiService || standalone ? null : read(path.join(profileHome,'bridge-identity.json'));
   if (!standalone && (!auth || (!apiService && !metadata))) throw new Error('该账号缺少主应用身份信息，请重新导入有效的子号 JSON');
   const after={'config.toml':Buffer.from(merged.text),'auth.json':auth,'bridge-identity.json':metadata,'wishtoken-models.json':fs.readFileSync(path.join(profileHome,'models.json'))};

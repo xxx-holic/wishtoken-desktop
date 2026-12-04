@@ -32,9 +32,18 @@ const root=path.resolve(__dirname,'../..');
   await expect.poll(()=>client.evaluate(()=>globalThis.cliCalls.length)).toBe(1);
   await expect.poll(()=>page.evaluate(()=>state.busy.size)).toBe(0);
   await expect(page.locator('#channel')).toHaveValue('bps');await expect(page.locator('#launch-target')).toHaveValue('cli');await expect(page.locator('#app-mode')).toHaveValue('main');
-  const globalConfig=await fs.readFile(path.join(primary,'config.toml'),'utf8');if(!globalConfig.includes('desktop-api/')||!globalConfig.includes('mcp_servers.saved'))throw Error('Global BPS projection missing');
+  let globalConfig=await fs.readFile(path.join(primary,'config.toml'),'utf8');if(!globalConfig.includes('model_provider = "wishtoken_bps"')||!globalConfig.includes('requires_openai_auth = false')||!globalConfig.includes('mcp_servers.saved'))throw Error('Global BPS API projection missing');
+  const globalAuth=JSON.parse(await fs.readFile(path.join(primary,'auth.json'),'utf8'));
+  if(globalAuth.OPENAI_API_KEY!=='global-cli-fixture-key'||globalAuth.personal_access_token||globalConfig.includes('desktop-api/'))throw Error('BPS still requires ChatGPT login');
+  if(process.env.GPTBRIDGE_TEST_CODEX_BINARY){
+   const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^CODEX_|^OPENAI_|^GPTBRIDGE_/i.test(key)));
+   const probe=require('node:child_process').spawnSync(process.env.GPTBRIDGE_TEST_CODEX_BINARY,['login','status'],{env:{...env,CODEX_HOME:primary},cwd:project,encoding:'utf8',windowsHide:true,timeout:15000,stdio:['ignore','pipe','pipe']});
+   if(probe.status!==0||!/api key/i.test(probe.stdout+probe.stderr))throw Error('Real CLI did not recognize generated BPS global auth');
+  }
   await page.locator('#quick-cli').click();await expect.poll(()=>client.evaluate(()=>globalThis.cliCalls.length)).toBe(2);await expect.poll(()=>page.evaluate(()=>state.busy.size)).toBe(0);
   if(await client.evaluate(()=>globalThis.folderCalls)!==1)throw Error('Project directory was not remembered');
+  // Compare isolation with the current profile after the second global switch.
+  globalConfig=await fs.readFile(path.join(primary,'config.toml'),'utf8');
   const opts=await page.evaluate(()=>launchOptions());await page.evaluate(o=>window.bridge.launch(o),{...opts,app_mode:'isolated'});
   if(await fs.readFile(path.join(primary,'config.toml'),'utf8')!==globalConfig)throw Error('Isolated CLI changed global config');
   await client.evaluate(()=>{globalThis.failCLI=true;});
@@ -52,7 +61,7 @@ const root=path.resolve(__dirname,'../..');
   await page.locator('[data-page="accounts"]').click();await page.evaluate(()=>applyTheme('light'));await page.waitForTimeout(200);await page.screenshot({path:path.join(output,'global-cli-light.png'),fullPage:true});
   await page.evaluate(()=>applyTheme('dark'));await page.setViewportSize({width:1000,height:850});await page.waitForTimeout(200);await page.screenshot({path:path.join(output,'global-cli-dark.png'),fullPage:true});
   if(errors.length || await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('UI error or overflow: '+errors.join(';'));
-  const report={passed:true,quickBPSCLI:true,rememberedDirectory:true,globalDefaults:true,explicitIsolation:true,failedLaunchRollback:true,cliOnlyRestore:true,laterMCPPreserved:true,localAPIGlobalCLI:true,sessionPreserved:true,terminalProcess:'mocked; real backend preparation and global file projection'};
+  const report={passed:true,quickBPSCLI:true,rememberedDirectory:true,globalDefaults:true,bpsAPIAuth:true,realCLIAuth:!!process.env.GPTBRIDGE_TEST_CODEX_BINARY,explicitIsolation:true,failedLaunchRollback:true,cliOnlyRestore:true,laterMCPPreserved:true,localAPIGlobalCLI:true,sessionPreserved:true,terminalProcess:'mocked; real backend preparation and global file projection'};
   await fs.writeFile(path.join(output,'ui-result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
  }finally{
   const {BridgeService}=require('../lib/service.cjs'),service=new BridgeService({home});service.config=JSON.parse(await fs.readFile(path.join(home,'config.json'),'utf8'));await service.stop();require('./feature-license-fixture.cjs').stopFixtureProcess(client);
