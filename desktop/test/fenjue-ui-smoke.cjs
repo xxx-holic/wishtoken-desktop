@@ -35,6 +35,18 @@ const root=path.resolve(__dirname,'../..');
   await app.evaluate(()=>{globalThis.fixtureCooldown=false;});
   await page.locator('#fenjue-login').click();await expect(page.locator('#fenjue-code')).toHaveValue('DEMO-1234');await page.keyboard.press('Escape');
   await expect.poll(()=>app.evaluate(()=>globalThis.fenjueCancelled)).toBe(true);
+  await app.evaluate(({app})=>{
+   const require=process.mainModule.require.bind(process.mainModule),{SubscriptionBinding}=require(require('node:path').join(app.getAppPath(),'lib/subscription-binding.cjs'));
+   const snapshot=()=>({id:'binding-email-fixture',mode:'browser',done:false,rows:[{email:'fixture@example.test',stage:'email_verification',status:'waiting',message:'订阅服务要求邮箱验证码。这不是 2FA 验证码，请在授权浏览器输入邮件里的验证码。'}]});
+   SubscriptionBinding.prototype.start=async()=>snapshot();SubscriptionBinding.prototype.snapshot=()=>snapshot();
+   SubscriptionBinding.prototype.cancel=async()=>{globalThis.bindingEmailCancelled=true;return {...snapshot(),done:true};};
+  });
+  await page.locator('#fenjue-bind').click();await page.locator('#binding-mode').selectOption('browser');
+  await page.locator('#binding-input').fill('fixture@example.test----fixture-password----');await page.locator('#binding-start').click();
+  await expect(page.locator('#binding-summary')).toHaveText('等待邮箱验证码');await expect(page.locator('#binding-rows .login-state')).toHaveText('等待操作');
+  await expect(page.locator('#binding-open')).toBeVisible();await expect(page.locator('#binding-rows')).toContainText('不是 2FA');
+  await fs.mkdir(path.join(root,'build/validation'),{recursive:true});await page.screenshot({path:path.join(root,'build/validation/fenjue-email-waiting.png'),fullPage:true});
+  await page.keyboard.press('Escape');await expect.poll(()=>app.evaluate(()=>globalThis.bindingEmailCancelled)).toBe(true);
   await fs.mkdir(path.join(root,'build/validation'),{recursive:true});await page.screenshot({path:path.join(root,'build/validation/fenjue-settings.png'),fullPage:true});
   await page.locator('[data-page="pelican"]').click();await page.locator('#pelican-channel').selectOption('fenjue');await page.locator('#pelican-benchmark').selectOption('candy');
   await expect(page.locator('#pelican-accounts input')).toHaveCount(1);await expect(page.locator('#pelican-prompt')).toHaveValue(CANDY_PROMPT);
@@ -42,7 +54,7 @@ const root=path.resolve(__dirname,'../..');
   const sent=await app.evaluate(()=>globalThis.fenjueBenchmark);if(sent.channel!=='fenjue'||sent.prompt!==CANDY_PROMPT||sent.instructions)throw Error('benchmark changed');
   await page.screenshot({path:path.join(root,'build/validation/fenjue-candy.png'),fullPage:true});
   if(errors.length)throw Error(errors.join('\n'));
-  console.log(JSON.stringify({passed:true,synthetic:true,catalog:true,globalDefault:true,explicitIsolation:true,deviceCancel:true,subscription:true,candyVerbatim:true,rendererErrors:0}));
+  console.log(JSON.stringify({passed:true,synthetic:true,catalog:true,globalDefault:true,explicitIsolation:true,deviceCancel:true,subscription:true,emailVerificationWaiting:true,emailVerificationCancel:true,candyVerbatim:true,rendererErrors:0}));
  }finally{
   const {BridgeService}=require('../lib/service.cjs');const svc=new BridgeService({home,binary:''});svc.config=JSON.parse(await fs.readFile(path.join(home,'config.json'),'utf8'));await svc.stop();
   require('./feature-license-fixture.cjs').stopFixtureProcess(app);
