@@ -22,7 +22,7 @@
 
 ## 下载与使用
 
-**Preview.11：[Windows 安装包](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.11/WishToken-Desktop-0.9.0-fenjue-preview.11-win-x64.exe) · [Windows 便携版](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.11/WishToken-Desktop-0.9.0-fenjue-preview.11-win-x64.zip) · [全部平台](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.11)**
+**Preview.12：[Windows 安装包](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.12/WishToken-Desktop-0.9.0-fenjue-preview.12-win-x64.exe) · [Windows 便携版](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.12/WishToken-Desktop-0.9.0-fenjue-preview.12-win-x64.zip) · [全部平台](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.12)**
 
 1. 安装 WishToken Desktop，并另外安装 Codex App 或 CLI。
 2. 导入自己的账号文件，或在“授权登录”中完成登录。

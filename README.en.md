@@ -22,7 +22,7 @@ Fenjue requires a separate [feature code](docs/FEATURE_LICENSE.md). BPS and nati
 
 ## Download and start
 
-**Preview.11: [Windows installer](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.11/WishToken-Desktop-0.9.0-fenjue-preview.11-win-x64.exe) · [Windows portable ZIP](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.11/WishToken-Desktop-0.9.0-fenjue-preview.11-win-x64.zip) · [All platforms](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.11)**
+**Preview.12: [Windows installer](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.12/WishToken-Desktop-0.9.0-fenjue-preview.12-win-x64.exe) · [Windows portable ZIP](https://github.com/xxx-holic/wishtoken-desktop/releases/download/v0.9.0-fenjue-preview.12/WishToken-Desktop-0.9.0-fenjue-preview.12-win-x64.zip) · [All platforms](https://github.com/xxx-holic/wishtoken-desktop/releases/tag/v0.9.0-fenjue-preview.12)**
 
 1. Install WishToken Desktop and install Codex App or CLI separately.
 2. Import your account file or sign in from the client.

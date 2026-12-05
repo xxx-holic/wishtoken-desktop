@@ -7,6 +7,32 @@ const { atomicJSON } = require('./service.cjs');
 const { requireID, safeError } = require('./policy.cjs');
 const { MODEL, MODELS, EFFORT_LABELS, modelTitle, workModelAllowed, planRequest, responseFor, responseEvents } = require('./work-protocol.cjs');
 const pause = ms => new Promise(r => setTimeout(r,ms));
+const WORK_GENERATION_TIMEOUT_MS = 12 * 60 * 1000;
+function workEditor(page) {
+  return page.getByRole('textbox',{ name:/ChatGPT Work|^(询问 ChatGPT|Ask ChatGPT)$/ });
+}
+async function applyWorkEffort(page, effort) {
+  const selector='button[data-composer-navigation-target="reasoning"]:visible';
+  const picker=page.locator(selector);
+  if (!await picker.count()) return; // Legacy composer retains its manual selection.
+  const levels={ low:0, medium:1, high:2, xhigh:3, max:4 };
+  const selected=await picker.getAttribute('data-selected-reasoning-effort');
+  if (selected === effort) return;
+  if (!Object.hasOwn(levels,effort)) throw new Error('Work 思考档位不受支持');
+  await picker.click({ timeout:10000 });
+  try {
+    const control=page.locator('[role="menuitem"][data-reasoning-slider="true"]:visible');
+    const slider=control.locator('[role="slider"]');
+    const current=Number(await slider.getAttribute('aria-valuenow'));
+    const minimum=Number(await slider.getAttribute('aria-valuemin'));
+    const maximum=Number(await slider.getAttribute('aria-valuemax'));
+    if (minimum !== 0 || !Number.isInteger(current) || current !== levels[selected] || ![4,5].includes(maximum) || levels[effort] > maximum) throw new Error('Work 思考档位控件已改变，未发送');
+    await control.focus();
+    const delta=levels[effort]-current;
+    for (let step=0;step<Math.abs(delta);step++) await control.press(delta>0 ? 'ArrowRight' : 'ArrowLeft');
+    await page.locator(selector+'[data-selected-reasoning-effort="'+effort+'"]').waitFor({ timeout:5000 });
+  } finally { await page.keyboard.press('Escape'); }
+}
 function endpoint(value) {
   const u = new URL(value || 'http://127.0.0.1:9222');
   if (u.protocol !== 'http:' || u.hostname !== '127.0.0.1' || !u.port || u.username || u.password || u.pathname !== '/' || u.search || u.hash) throw new Error('浏览器地址必须是 http://127.0.0.1:端口');
@@ -48,12 +74,13 @@ async function pageBackend(route) {
   const r = await fetch(route,{ headers:{ authorization:'Bearer '+s.accessToken } });
   return { status:r.status, data:await r.json() };
 }
-function mergeContent(content, text) {
-  const parts = Array.isArray(content?.parts) ? content.parts : [];
-  const extras = parts.filter(part => !(typeof part === 'string' || (part && ['text','input_text','output_text'].includes(part.type))));
-  return { ...(content || {}), content_type:'text', parts:[text, ...extras] };
-}
 function capture({ prompt, model, effort, identity }) {
+  // page.evaluate serializes this function without its module scope.
+  function mergeContent(content, text) {
+    const parts = Array.isArray(content?.parts) ? content.parts : [];
+    const extras = parts.filter(part => !(typeof part === 'string' || (part && ['text','input_text','output_text'].includes(part.type))));
+    return { ...(content || {}), content_type:'text', parts:[text, ...extras] };
+  }
   if (window.__wishWork) throw new Error('Work 页面已有请求，请等待完成');
   const original = window.fetch;
   const state = window.__wishWork = { original, traffic:[] };
@@ -83,6 +110,16 @@ function capture({ prompt, model, effort, identity }) {
     if (row) row.status = result.status;
     return result;
   };
+}
+function preparedRequest({ prompt, model, effort }) {
+  return [...(window.__wishWork?.traffic || [])].reverse().find(row => {
+    if (!row.path.endsWith('/prepare') || row.status !== 200 || !row.body) return false;
+    if (row.body.model !== model || row.body.thinking_effort !== effort || row.body.conversation_origin !== 'tpp') return false;
+    // The unified composer prepares the model before sending message content.
+    if (!Object.hasOwn(row.body,'partial_query')) return true;
+    const query=row.body.partial_query;
+    return query?.author?.role === 'user' && Array.isArray(query.content?.parts) && query.content.parts.includes(prompt);
+  });
 }
 class Work {
   constructor(home) {
@@ -153,7 +190,7 @@ class Work {
     if (this.busy.has(this.bindingKey(b))) throw new Error('此 Work 页面正在运行');
     const page = await this.pageFor(b); const identity = await this.identity(page);
     if (identity.email !== account.email.toLowerCase().trim()) throw new Error('网页登录邮箱与所选账号不一致，未绑定');
-    if (!await page.getByRole('textbox',{ name:/ChatGPT Work/ }).count()) throw new Error('请先在 ChatGPT 选择“工作”并打开 Work 输入框，再绑定');
+    if (!await workEditor(page).count()) throw new Error('请先在 ChatGPT 打开聊天输入框，再绑定');
     const catalog = await page.evaluate(pageBackend,'/backend-api/tpp/models/?iim=false&include_icons=false');
     const models = catalog.status === 200 ? (catalog.data.models || []).filter(m => workModelAllowed(m.slug)).map(m => ({ slug:m.slug, title:m.title, efforts:(m.thinking_efforts || []).map(e => e.thinking_effort) })) : [];
     if (!models.length) throw new Error('此工作区没有可用的 ChatGPT Work 模型');
@@ -193,10 +230,10 @@ class Work {
     try {
       check();
       if (await page.getByRole('button',{ name:/^(停止|Stop generating)$/ }).count()) throw new Error('Work 页面已有任务，请等待完成');
-      const existing = page.getByRole('textbox',{ name:/ChatGPT Work/ });
+      const existing = workEditor(page);
       if (await existing.count() && (await existing.innerText()).trim()) throw new Error('Work 页面有未发送草稿，请先处理');
       await page.getByRole('button',{ name:/^(新聊天|New chat)$/ }).first().click({ timeout:15000 });
-      const editor=page.getByRole('textbox',{ name:/ChatGPT Work/ }); await editor.waitFor({ timeout:15000 });
+      const editor=workEditor(page); await editor.waitFor({ timeout:15000 });
       const identity=await this.identity(page);
       if (createHash('sha256').update(identity.email+'\n'+identity.workspace).digest('hex')!==binding.fingerprint) throw new Error('Work 登录身份或工作区已改变');
       let imageBase = 0;
@@ -212,19 +249,20 @@ class Work {
         if (!attached) throw new Error('Work 网页没有接受图像附件，请重试');
       }
       await page.evaluate(capture,{ prompt:plan.prompt, model, effort, identity });
+      await applyWorkEffort(page,plan.clientEffort);
       await editor.fill(plan.prompt); draft={ editor, text:await editor.textContent() };
       if (plan.images?.length && await page.evaluate(composerImages) < imageBase + plan.images.length) throw new Error('Work 网页在填写文字后丢失了图像附件，已取消发送');
       let prepared;
       for (let i=0;i<45;i++) {
         check();
-        prepared=await page.evaluate(prompt=>[...(window.__wishWork?.traffic || [])].reverse().find(r=>{ const parts=r.body?.partial_query?.content?.parts; return r.path.endsWith('/prepare') && r.status===200 && Array.isArray(parts) && parts.includes(prompt); }),plan.prompt);
+        prepared=await page.evaluate(preparedRequest,{ prompt:plan.prompt, model, effort });
         if (prepared) break; await pause(400);
       }
-      if (!prepared) throw new Error('Work 没有成功准备完整提示词，未发送');
+      if (!prepared) throw new Error('Work 没有完成请求准备，未发送');
       if (prepared.body.model!==model || prepared.body.thinking_effort!==effort || prepared.body.conversation_origin!=='tpp') throw new Error(`请在 Work 网页选择 ${modelTitle(model)} / ${EFFORT_LABELS[plan.clientEffort] || plan.clientEffort}，再重试`);
       check(); await page.getByRole('button',{ name:/^(发送|Send prompt|Send)$/ }).click({ timeout:15000 }); submitted=true;
       const start=Date.now(); let lastPoll=0;
-      while (Date.now()-start < 300000) {
+      while (Date.now()-start < WORK_GENERATION_TIMEOUT_MS) {
         const send=await page.evaluate(()=>window.__wishWork?.traffic.find(r=>r.path==='/backend-api/f/conversation'));
         if (send?.status>=400) throw new Error('Work 上游返回 HTTP '+send.status);
         const cid=page.url().match(/\/c\/([0-9a-f-]{36})$/)?.[1];
@@ -247,7 +285,7 @@ class Work {
         }
         await pause(500);
       }
-      throw new Error('Work 请求超过 300 秒；未重发，请检查浏览器中的任务');
+      throw new Error('Work 请求超过 12 分钟；未重发，请检查浏览器中的任务');
     } finally {
       if (!submitted && draft) try { if (await draft.editor.textContent()===draft.text) await draft.editor.fill(''); } catch {}
       try { await page.evaluate(()=>{ if (window.__wishWork) { window.fetch=window.__wishWork.original; delete window.__wishWork; } }); } catch {}
@@ -292,4 +330,4 @@ class Work {
   }
   async close() { this.server?.closeAllConnections(); await new Promise(r=>this.server ? this.server.close(r) : r()); for(const context of this.owned.values())await context.close(); for(const browser of this.connections.values())await browser.close(); }
 }
-module.exports={ Work, endpoint, pageIdentity };
+module.exports={ Work, endpoint, pageIdentity, workEditor, applyWorkEffort, capture, preparedRequest };

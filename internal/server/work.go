@@ -55,7 +55,9 @@ func (s *Server) workResponses(ctx context.Context, req *router.Request, account
 	}
 	request.Header.Set("Authorization", "Bearer "+key)
 	request.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}, Timeout: 330 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// Allow composer setup plus the worker's twelve-minute generation deadline.
+	// This remains inside the benchmark handler's fifteen-minute request budget.
+	client := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}, Timeout: 14 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {
 		return fail(502, "work_connection", "Work 浏览器桥未连接或请求中断；未重试")
