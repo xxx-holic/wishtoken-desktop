@@ -178,13 +178,28 @@ async function clickContinue(page) {
   await button.click({ noWaitAfter: true, timeout: 5000 });
 }
 
+async function providerEmailVerification(page) {
+  const dialog = page.locator('[role="dialog"]:visible').filter({
+    has: page.locator('input[autocomplete="one-time-code"]:visible'),
+  });
+  if (await dialog.count() !== 1) return false;
+  return /(?:\b(?:6[- ]digit|verification) code\b[\s\S]*\bemail\b|\bemail\b[\s\S]*\bcode\b|邮箱验证码|电子邮件验证码)/i.test(await dialog.innerText());
+}
+
 async function browserSession(page, person, signal, update, deadline) {
   const performed = new Set();
-  let subscriptionStarted = false;
+  let subscriptionStarted = false, awaitingEmail = false;
   while (Date.now() < deadline) {
     signal.throwIfAborted();
     if (page.isClosed()) throw protocolError('授权浏览器已关闭，请重新开始。', 'browser_closed');
     const url = new URL(page.url());
+    if (url.origin === WEB_ORIGIN && await providerEmailVerification(page)) {
+      awaitingEmail = true;
+      update('email_verification', '订阅服务要求邮箱验证码。请点击“查看授权浏览器”，在网页中输入邮件里的验证码；这不是 2FA 验证码，验证后会自动继续。', 'waiting');
+      await delay(700, undefined, { signal });
+      continue;
+    }
+    awaitingEmail = false;
     if (url.origin === WEB_ORIGIN && [WEB_BYOK_PATH, '/profile'].includes(url.pathname)) {
       update('session', '浏览器授权已返回，正在核对结果…');
       const session = await page.evaluate(async () => { const r = await fetch('/api/auth/session', { credentials: 'include' }); return r.ok ? r.json() : {}; });
@@ -234,6 +249,7 @@ async function browserSession(page, person, signal, update, deadline) {
     }
     await delay(700, undefined, { signal });
   }
+  if (awaitingEmail) throw protocolError('邮箱验证尚未完成，本次绑定未生效。请确认能收到订阅服务账户的邮件后，再使用浏览器备用继续。', 'email_verification_required');
   throw protocolError('浏览器授权等待超时，请重新开始。', 'timeout');
 }
 
@@ -314,6 +330,7 @@ class SubscriptionBinding {
       row.status = batch.controller.signal.aborted ? 'cancelled' : 'failed';
       delete row.bound_email;
       delete row.verified;
+      if (!batch.controller.signal.aborted && error.loginCode) row.error_code = error.loginCode;
       row.message = batch.controller.signal.aborted ? '已取消' : error.loginMessage || '订阅授权未完成，请重试或改用浏览器备用。';
     } finally {
       person.password = person.seed = '';
@@ -325,4 +342,4 @@ class SubscriptionBinding {
   }
 }
 
-module.exports = { SubscriptionLoginProtocol, SubscriptionBinding, providerURL, WEB_ORIGIN, WEB_CALLBACK_PATH, PROVIDER_CLIENT_ID };
+module.exports = { SubscriptionLoginProtocol, SubscriptionBinding, providerEmailVerification, providerURL, WEB_ORIGIN, WEB_CALLBACK_PATH, PROVIDER_CLIENT_ID };

@@ -43,8 +43,8 @@ $('fenjue-bind').onclick = () => {
         try {
           const status = await api.subscriptionBindingStatus(bindingSession);
           if (generation !== bindingGeneration) return;
-          const row = status.rows?.[0]; $('binding-summary').textContent = status.done ? (row?.status === 'completed' ? '绑定完成' : '绑定未完成') : '正在处理…';
-          $('binding-rows').innerHTML = row ? `<li class="login-queue-row" data-status="${esc(row.status)}"><div class="login-row-heading"><strong>${esc(row.email)}</strong><span class="login-state">${esc(row.status === 'completed' ? '已完成' : row.status === 'failed' ? '未完成' : row.status === 'cancelled' ? '已取消' : '处理中')}</span></div><p>${esc(row.message || '')}</p>${row.bound_email ? `<small>已核对：${esc(row.bound_email)}</small>` : ''}${row.cleanup_warning ? `<p class="danger-text">${esc(row.cleanup_warning)}</p>` : ''}</li>` : '';
+          const row = status.rows?.[0]; $('binding-summary').textContent = status.done ? (row?.status === 'completed' ? '绑定完成' : '绑定未完成') : row?.stage === 'email_verification' ? '等待邮箱验证码' : row?.status === 'waiting' ? '等待操作' : '正在处理…';
+          $('binding-rows').innerHTML = row ? `<li class="login-queue-row" data-status="${esc(row.status)}"><div class="login-row-heading"><strong>${esc(row.email)}</strong><span class="login-state">${esc(row.status === 'completed' ? '已完成' : row.status === 'failed' ? '未完成' : row.status === 'cancelled' ? '已取消' : row.status === 'waiting' ? '等待操作' : '处理中')}</span></div><p>${esc(row.message || '')}</p>${row.bound_email ? `<small>已核对：${esc(row.bound_email)}</small>` : ''}${row.cleanup_warning ? `<p class="danger-text">${esc(row.cleanup_warning)}</p>` : ''}</li>` : '';
           $('binding-open').hidden = status.done || status.mode !== 'browser';
           if (status.done) { bindingSession = null; await loadFenjue(account); if (row?.status === 'completed') { $('fenjue-status').textContent = `已回查绑定 ${row.bound_email || 'ChatGPT 订阅'}`; toast('所选账号的订阅绑定已确认'); } return; }
           bindingTimer = setTimeout(poll, 800);
